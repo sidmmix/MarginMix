@@ -15,17 +15,21 @@ import {
 } from "@/components/ui/dialog";
 import { analytics } from "@/lib/analytics";
 import { ChevronDown } from "lucide-react";
+import LeakEstimateComparison from "@/components/leak-estimate-comparison";
+import {
+  clearSessionLeakEstimates,
+  getSessionLeakEstimates,
+  type LeakEstimate,
+} from "@/lib/leak-estimates";
 import {
   formatPercent,
   formatCurrency,
   formatCurrencyBandHeadline,
-  LEAK_RESULT_STORAGE_KEY,
   SCOPE_SHARE,
   SCOPE_BILLED_LABELS,
   SCOPE_MOVE_LABELS,
   DEFAULT_TARGET_MARGIN_PERCENT,
   DEFAULT_CURRENCY,
-  readStoredLeakResult,
   validateLeakInput,
   type LeakResult,
 } from "@shared/leak-engine";
@@ -153,7 +157,10 @@ function scopeAssumptionCopy(result: LeakResult): string {
 export default function FreeTierCalculatorOutputPage() {
   const [, setLocation] = useLocation();
   const [result, setResult] = useState<LeakResult | null>(null);
+  const [estimates, setEstimates] = useState<LeakEstimate[]>([]);
   const [showMethodology, setShowMethodology] = useState(false);
+  const [clearOpen, setClearOpen] = useState(false);
+  const [clearError, setClearError] = useState("");
   const [reviewOpen, setReviewOpen] = useState(false);
   const [reviewSubmitting, setReviewSubmitting] = useState(false);
   const [reviewSubmitted, setReviewSubmitted] = useState(false);
@@ -168,12 +175,13 @@ export default function FreeTierCalculatorOutputPage() {
   const handleTurnstileError = useCallback((message: string) => setTurnstileError(message), []);
 
   useEffect(() => {
-    const savedResult = readStoredLeakResult(sessionStorage.getItem(LEAK_RESULT_STORAGE_KEY));
-    if (!savedResult) {
+    const savedEstimates = getSessionLeakEstimates();
+    if (savedEstimates.length === 0) {
       setLocation("/free-tier/calculator");
       return;
     }
-    setResult(savedResult);
+    setEstimates(savedEstimates);
+    setResult(savedEstimates[savedEstimates.length - 1].result);
   }, [setLocation]);
 
   if (!result) {
@@ -185,6 +193,18 @@ export default function FreeTierCalculatorOutputPage() {
   const targetMarginPercent = input.targetMarginPercent ?? DEFAULT_TARGET_MARGIN_PERCENT;
   const warnings = validateLeakInput(input).warnings;
   const fteDisplay = input.fte % 1 === 0 ? String(input.fte) : input.fte.toFixed(1);
+
+  const handleClearEstimates = () => {
+    try {
+      clearSessionLeakEstimates();
+      setEstimates([]);
+      setResult(null);
+      setClearOpen(false);
+      setLocation("/free-tier/calculator");
+    } catch {
+      setClearError("Could not clear the browser session. Please try again.");
+    }
+  };
 
   const handleCta = () => {
     analytics.leakCtaClick();
@@ -265,6 +285,38 @@ export default function FreeTierCalculatorOutputPage() {
             {engagementJourneyCopy.calculator}
           </p>
         </header>
+
+        <div className="mb-8 space-y-3">
+          <p className="rounded-xl border border-[#dce5dc] bg-[#eaf0e8] p-4 text-sm leading-6 text-[#45635a]">
+            Estimates are indicative planning scenarios, not audited losses. Each uses the currency entered; amounts are not converted. This comparison remains in your browser session and is not saved to MarginMix’s database.
+          </p>
+          <LeakEstimateComparison estimates={estimates} />
+          <Button
+            type="button"
+            variant="outline"
+            className="free-tier-leak-no-print"
+            onClick={() => { setClearError(""); setClearOpen(true); }}
+          >
+            Clear all estimates
+          </Button>
+        </div>
+
+        <Dialog open={clearOpen} onOpenChange={setClearOpen}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Clear all estimates?</DialogTitle>
+              <DialogDescription>
+                This removes every calculator estimate and result from this browser tab’s session.
+                This cannot be undone. Other browser data and any emails already sent are not affected.
+              </DialogDescription>
+            </DialogHeader>
+            {clearError && <p role="alert" className="text-sm text-red-600">{clearError}</p>}
+            <div className="flex flex-wrap justify-end gap-3">
+              <Button type="button" variant="outline" onClick={() => setClearOpen(false)}>Cancel</Button>
+              <Button type="button" variant="destructive" onClick={handleClearEstimates}>Clear all estimates</Button>
+            </div>
+          </DialogContent>
+        </Dialog>
 
         {/* Block 2 */}
         <section className="mm-result-hero mb-8 print:mb-4">
@@ -396,8 +448,11 @@ export default function FreeTierCalculatorOutputPage() {
             {engagementJourneyCopy.assessment} {engagementJourneyCopy.availability} The calculator is not a substitute for checking underlying records.
           </p>
           <Link href="/free-tier/calculator" className="text-sm font-semibold text-[#146d58] hover:underline inline-block">
-            Run another engagement
+            Add another estimate to compare
           </Link>
+          <p className="text-xs text-[#60776f]">
+            A detailed review request includes this latest engagement only, not the full comparison.
+          </p>
         </section>
       </main>
       <Footer notice="Your calculator inputs and results remain in this browser session and are not saved to MarginMix’s database." />
