@@ -1,13 +1,17 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { resolve, sep } from "node:path";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { XMLParser, XMLValidator } from "fast-xml-parser";
 import {
   publicPages,
   resolvePageMetadata,
+  socialImage,
   siteOrigin,
 } from "./route-metadata";
 import { injectCrawlerPage } from "../../../server/crawler-pages";
+import { assertValidSitemapXml } from "../../../scripts/sitemap-xml";
+import { leakEstimateMethodologyCopy } from "../../../shared/leak-engine/methodology-copy";
 import {
   engagementJourneyCopy,
   founderPageCopy,
@@ -99,10 +103,76 @@ function parseSitemap(xml: string): SitemapEntry[] {
 
 const sitemapEntries = parseSitemap(readFileSync("client/public/sitemap.xml", "utf8"));
 const sitemapUrls = sitemapEntries.map(({ loc }) => loc);
+const robotsTxt = readFileSync("client/public/robots.txt", "utf8");
 const appSource = readFileSync("client/src/App.tsx", "utf8");
 const appRoutePaths = [...appSource.matchAll(/<Route\s+path="([^"]+)"/g)].map(
   (match) => match[1].replace(/\/\*.*$/, ""),
 );
+
+type RobotsRule = {
+  directive: "allow" | "disallow";
+  path: string;
+};
+
+function parseWildcardRobotsRules(robots: string): RobotsRule[] {
+  const groups: { agents: string[]; rules: RobotsRule[] }[] = [];
+  let agents: string[] = [];
+  let rules: RobotsRule[] = [];
+  let groupHasRules = false;
+
+  const finishGroup = () => {
+    if (agents.length > 0) groups.push({ agents, rules });
+    agents = [];
+    rules = [];
+    groupHasRules = false;
+  };
+
+  for (const line of robots.split(/\r?\n/)) {
+    const content = line.split("#", 1)[0].trim();
+    if (!content) continue;
+
+    const separator = content.indexOf(":");
+    if (separator < 0) continue;
+    const directive = content.slice(0, separator).trim().toLowerCase();
+    const value = content.slice(separator + 1).trim();
+
+    if (directive === "user-agent") {
+      if (groupHasRules) finishGroup();
+      agents.push(value.toLowerCase());
+    } else if (directive === "allow" || directive === "disallow") {
+      groupHasRules = true;
+      rules.push({ directive, path: value });
+    }
+  }
+  finishGroup();
+
+  const wildcardGroups = groups.filter(({ agents }) => agents.includes("*"));
+  assert.ok(wildcardGroups.length > 0, "robots.txt must define rules for all crawlers");
+  return wildcardGroups.flatMap(({ rules }) => rules);
+}
+
+function robotsRuleMatches(path: string, pattern: string): boolean {
+  if (!pattern) return false;
+  const endAnchored = pattern.endsWith("$");
+  const body = endAnchored ? pattern.slice(0, -1) : pattern;
+  const escaped = body.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*");
+  return new RegExp(`^${escaped}${endAnchored ? "$" : ""}`).test(path);
+}
+
+function isAllowedByRobots(url: string, rules: RobotsRule[]): boolean {
+  const target = new URL(url);
+  const path = `${target.pathname}${target.search}`;
+  const matchingRules = rules
+    .filter(({ path: pattern }) => robotsRuleMatches(path, pattern))
+    .sort((left, right) => {
+      const specificity = (rule: RobotsRule) => rule.path.replace(/[*$]/g, "").length;
+      return (
+        specificity(right) - specificity(left) ||
+        (left.directive === "allow" ? -1 : 1)
+      );
+    });
+  return matchingRules[0]?.directive !== "disallow";
+}
 
 test("every route and initial HTML use the exact sitewide search and social copy", () => {
   const template = readFileSync("client/index.html", "utf8");
@@ -134,6 +204,25 @@ test("sitemap must be well-formed XML with the required URL-set structure", () =
     () => parseSitemap(`<urlset ${namespace}><url><changefreq>weekly</changefreq></url></urlset>`),
     /non-empty loc/,
   );
+});
+
+test("sitemap date updater rejects malformed XML before it can rewrite dates", () => {
+  const valid = readFileSync("client/public/sitemap.xml", "utf8");
+  assert.doesNotThrow(() => assertValidSitemapXml(valid));
+  assert.throws(
+    () => assertValidSitemapXml(valid.replace("</urlset>", "</urlset><broken>")),
+    /well-formed XML/,
+  );
+  assert.throws(() => assertValidSitemapXml("<sitemap />"), /one urlset root/);
+});
+
+test("calculator input and output share core estimate method explanations", () => {
+  const input = readFileSync("client/src/pages/free-tier-calculator.tsx", "utf8");
+  const output = readFileSync("client/src/pages/free-tier-calculator-output.tsx", "utf8");
+  for (const key of Object.keys(leakEstimateMethodologyCopy)) {
+    assert.ok(input.includes(`leakEstimateMethodologyCopy.${key}`), `input uses shared ${key} copy`);
+    assert.ok(output.includes(`leakEstimateMethodologyCopy.${key}`), `output uses shared ${key} copy`);
+  }
 });
 
 test("indexable public pages keep canonical social tags with sitewide metadata", () => {
@@ -175,6 +264,63 @@ test("indexable public pages keep canonical social tags with sitewide metadata",
   assert.equal(schemaType("/why-choose"), "WebPage");
 });
 
+test("indexable pages reference existing social preview images", async () => {
+  const publicAssetsRoot = resolve(process.cwd(), "client/public");
+  const imageUrls = new Set<string>();
+
+  for (const path of expectedPublicPaths) {
+    const metadata = resolvePageMetadata(path);
+
+    for (const [platform, image] of [
+      ["Open Graph", metadata.openGraph.image],
+      ["Twitter", metadata.twitter.image],
+    ] as const) {
+      assert.equal(
+        image,
+        socialImage,
+        `${path} ${platform} image must use the configured social image`,
+      );
+
+      const url = new URL(image);
+      assert.ok(
+        url.protocol === "https:" || url.protocol === "http:",
+        `${path} ${platform} image must use HTTP or HTTPS`,
+      );
+      imageUrls.add(url.href);
+    }
+  }
+
+  for (const image of imageUrls) {
+    const url = new URL(image);
+    if (url.origin === siteOrigin) {
+      const assetPath = resolve(publicAssetsRoot, `.${decodeURIComponent(url.pathname)}`);
+      assert.ok(
+        assetPath.startsWith(`${publicAssetsRoot}${sep}`),
+        `social image path must stay inside client/public: ${image}`,
+      );
+      assert.ok(
+        existsSync(assetPath),
+        `social image asset does not exist: ${assetPath}`,
+      );
+      continue;
+    }
+
+    const response = await fetch(url, {
+      method: "HEAD",
+      signal: AbortSignal.timeout(8_000),
+    });
+    assert.ok(
+      response.ok,
+      `external social image must respond successfully: ${image} (${response.status})`,
+    );
+    assert.match(
+      response.headers.get("content-type") ?? "",
+      /^image\//i,
+      `external social image must return an image content type: ${image}`,
+    );
+  }
+});
+
 test("sitemap contains every canonical public page and no private or form routes", () => {
   const expectedUrls = expectedPublicPaths
     .map((path) => `${siteOrigin}${path}`)
@@ -212,6 +358,13 @@ test("sitemap contains every canonical public page and no private or form routes
   }
 });
 
+test("robots.txt allows every URL listed in the sitemap", () => {
+  const rules = parseWildcardRobotsRules(robotsTxt);
+  for (const url of sitemapUrls) {
+    assert.ok(isAllowedByRobots(url, rules), `${url} must be crawlable under robots.txt`);
+  }
+});
+
 test("server-rendered public pages get matching canonical URLs and structured data", () => {
   const template = readFileSync("client/index.html", "utf8");
   const html = injectCrawlerPage(template, "/free-tier/calculator");
@@ -225,6 +378,23 @@ test("server-rendered public pages get matching canonical URLs and structured da
   assert.equal(graph[2]["@type"], "SoftwareApplication");
   assert.match(html, /<link rel="canonical" href="https:\/\/marginmix\.ai\/free-tier\/calculator" \/>/);
   assert.match(html, /<title>MarginMix - Margin Visibility<\/title>/);
+});
+
+test("crawler social image tags match the metadata shown to visitors", () => {
+  const template = readFileSync("client/index.html", "utf8");
+  for (const path of expectedPublicPaths) {
+    const metadata = resolvePageMetadata(path);
+    const html = injectCrawlerPage(template, path);
+    for (const [key, value] of [
+      ["property=\"og:image\"", metadata.openGraph.image],
+      ["name=\"twitter:image\"", metadata.twitter.image],
+    ] as const) {
+      assert.ok(
+        html.includes(`<meta ${key} content="${value}" />`),
+        `${path} crawler ${key} must match visitor metadata`,
+      );
+    }
+  }
 });
 
 test("server-rendered private pages have no page schema or canonical URL", () => {
