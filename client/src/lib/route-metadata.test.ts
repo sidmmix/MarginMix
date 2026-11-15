@@ -1,11 +1,16 @@
 import { existsSync, readFileSync } from "node:fs";
+import { createServer as createHttpServer } from "node:http";
 import { resolve, sep } from "node:path";
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import express from "express";
 import { XMLParser, XMLValidator } from "fast-xml-parser";
 import {
   publicPages,
+  isKnownPagePath,
+  pageResponseStatus,
   resolvePageMetadata,
+  siteMetadata,
   socialImage,
   siteOrigin,
 } from "./route-metadata";
@@ -22,10 +27,25 @@ import {
 test("public journey distinguishes the live calculator from planned document assessment", () => {
   const homepage = injectCrawlerPage(readFileSync("client/index.html", "utf8"), "/");
   const platform = injectCrawlerPage(readFileSync("client/index.html", "utf8"), "/platform");
-  for (const html of [homepage, platform]) {
+  const calculator = injectCrawlerPage(readFileSync("client/index.html", "utf8"), "/free-tier/calculator");
+  for (const html of [homepage, platform, calculator]) {
+    assert.ok(html.includes(engagementJourneyCopy.calculator));
     assert.ok(html.includes(engagementJourneyCopy.assessment));
-    assert.match(html, /Document upload and analysis are not available yet/);
+    assert.ok(html.includes(engagementJourneyCopy.availability));
   }
+  assert.equal(siteMetadata.title, "MarginMix - Margin Visibility");
+  assert.equal(siteMetadata.description, "Catch your Margin Leak before it hits your books.");
+  assert.ok(readFileSync("client/public/llms.txt", "utf8").includes("Planned: a deterministic risk assessment"));
+
+  const calculatorInput = readFileSync("client/src/pages/free-tier-calculator.tsx", "utf8");
+  const calculatorOutput = readFileSync("client/src/pages/free-tier-calculator-output.tsx", "utf8");
+  const pitch = readFileSync("client/src/pages/pitch.tsx", "utf8");
+  assert.ok(calculatorInput.includes("engagementJourneyCopy.calculator"));
+  assert.ok(calculatorInput.includes("engagementJourneyCopy.assessment"));
+  assert.ok(calculatorOutput.includes("engagementJourneyCopy.calculator"));
+  assert.ok(calculatorOutput.includes("engagementJourneyCopy.assessment"));
+  assert.match(pitch, /Available now: an engagement leak calculator using entered assumptions\./);
+  assert.match(pitch, /Planned next: a <strong>deterministic risk assessment<\/strong>/);
 });
 
 const expectedPublicPaths = [
@@ -179,7 +199,7 @@ test("every route and initial HTML use the exact sitewide search and social copy
   for (const path of [...appRoutePaths, "/missing-page"]) {
     const metadata = resolvePageMetadata(path);
     assert.equal(metadata.title, "MarginMix - Margin Visibility");
-    assert.equal(metadata.description, "Catch your Margin Leak before it hits your books.");
+    assert.equal(metadata.description, siteMetadata.description);
     assert.equal(metadata.openGraph.title, metadata.title);
     assert.equal(metadata.openGraph.description, metadata.description);
     assert.equal(metadata.twitter.title, metadata.title);
@@ -189,7 +209,18 @@ test("every route and initial HTML use the exact sitewide search and social copy
     assert.ok(html.includes(`<meta name="description" content="${metadata.description}"`));
   }
   assert.ok(template.includes("<title>MarginMix - Margin Visibility</title>"));
-  assert.ok(template.includes('content="Catch your Margin Leak before it hits your books."'));
+  assert.ok(template.includes(`content="${siteMetadata.description}"`));
+});
+
+test("unknown routes return 404 and remain excluded from search indexing", () => {
+  for (const path of appRoutePaths) {
+    assert.equal(isKnownPagePath(path), true, `${path} is a declared application route`);
+    assert.equal(pageResponseStatus(path), 200, `${path} should remain available`);
+  }
+  assert.equal(isKnownPagePath("/missing-page"), false);
+  assert.equal(pageResponseStatus("/missing-page"), 404);
+  assert.equal(resolvePageMetadata("/missing-page").robots, "noindex, nofollow");
+  assert.equal(resolvePageMetadata("/missing-page").canonicalUrl, undefined);
 });
 
 test("sitemap must be well-formed XML with the required URL-set structure", () => {
@@ -219,10 +250,15 @@ test("sitemap date updater rejects malformed XML before it can rewrite dates", (
 test("calculator input and output share core estimate method explanations", () => {
   const input = readFileSync("client/src/pages/free-tier-calculator.tsx", "utf8");
   const output = readFileSync("client/src/pages/free-tier-calculator-output.tsx", "utf8");
-  for (const key of Object.keys(leakEstimateMethodologyCopy)) {
+  const methodology = readFileSync("shared/leak-engine/methodology-copy.ts", "utf8");
+  for (const key of ["model", "scope", "combined", "period", "limits"]) {
     assert.ok(input.includes(`leakEstimateMethodologyCopy.${key}`), `input uses shared ${key} copy`);
     assert.ok(output.includes(`leakEstimateMethodologyCopy.${key}`), `output uses shared ${key} copy`);
   }
+  assert.ok(input.includes("leakEstimateMethodologyCopy.range"));
+  assert.ok(output.includes("leakEstimateSensitivityCopy(hours)"));
+  assert.ok(methodology.includes("leakEstimateMethodologyCopy.range"));
+  assert.ok(leakEstimateMethodologyCopy.range.length > 0);
 });
 
 test("indexable public pages keep canonical social tags with sitewide metadata", () => {
@@ -238,7 +274,7 @@ test("indexable public pages keep canonical social tags with sitewide metadata",
     assert.ok(metadata.title.trim(), `${path} must have a title`);
     assert.ok(metadata.description.trim(), `${path} must have a description`);
     assert.equal(metadata.title, "MarginMix - Margin Visibility");
-    assert.equal(metadata.description, "Catch your Margin Leak before it hits your books.");
+    assert.equal(metadata.description, siteMetadata.description);
 
     const expectedCanonical = `${siteOrigin}${path}`;
     assert.equal(metadata.robots, "index, follow");
@@ -355,6 +391,78 @@ test("sitemap contains every canonical public page and no private or form routes
     assert.equal(metadata.canonicalUrl, undefined, `${path} must not be canonical`);
     assert.equal(metadata.structuredData, undefined, `${path} must not have page structured data`);
     assert.ok(!sitemapUrls.includes(`${siteOrigin}${path}`), `${path} must not be in sitemap`);
+  }
+});
+
+test("sitemap URLs serve directly with matching canonical destinations", async () => {
+  const app = express();
+  const server = createHttpServer(app);
+  const template = readFileSync("client/index.html", "utf8");
+  app.use((request, response) => {
+    const pathname = new URL(request.originalUrl, "http://localhost").pathname;
+    response
+      .status(pageResponseStatus(pathname))
+      .type("html")
+      .send(injectCrawlerPage(template, pathname));
+  });
+
+  try {
+    await new Promise<void>((resolve, reject) => {
+      server.once("error", reject);
+      server.listen(0, "127.0.0.1", resolve);
+    });
+
+    const address = server.address();
+    assert.ok(address && typeof address !== "string", "local route server must bind to a port");
+
+    for (const sitemapUrl of sitemapUrls) {
+      const sitemapRoute = new URL(sitemapUrl);
+      assert.equal(sitemapRoute.origin, siteOrigin, `${sitemapUrl} must use the canonical host`);
+      assert.equal(sitemapRoute.search, "", `${sitemapUrl} must not include a query string`);
+      assert.equal(sitemapRoute.hash, "", `${sitemapUrl} must not include a fragment`);
+      assert.ok(
+        appRoutePaths.includes(sitemapRoute.pathname),
+        `${sitemapUrl} must match a declared app route directly`,
+      );
+      assert.equal(
+        resolvePageMetadata(sitemapRoute.pathname).canonicalUrl,
+        sitemapUrl,
+        `${sitemapUrl} route metadata must identify the same canonical URL`,
+      );
+
+      const response = await fetch(
+        `http://127.0.0.1:${address.port}${sitemapRoute.pathname}`,
+        { redirect: "manual", headers: { connection: "close" } },
+      );
+      assert.equal(response.status, 200, `${sitemapUrl} must resolve locally without redirecting`);
+      assert.equal(
+        response.headers.has("location"),
+        false,
+        `${sitemapUrl} must not return a redirect destination`,
+      );
+      const html = await response.text();
+      const expectedCanonicalTag = `<link rel="canonical" href="${sitemapUrl}" />`;
+      assert.ok(
+        injectCrawlerPage(template, sitemapRoute.pathname).includes(expectedCanonicalTag),
+        `${sitemapUrl} must render a matching canonical URL`,
+      );
+      assert.ok(
+        html.includes(expectedCanonicalTag),
+        `${sitemapUrl} local route response must include its matching canonical URL`,
+      );
+    }
+    const missingPage = await fetch(`http://127.0.0.1:${address.port}/missing-page`, {
+      redirect: "manual",
+      headers: { connection: "close" },
+    });
+    assert.equal(missingPage.status, 404);
+    const missingHtml = await missingPage.text();
+    assert.match(missingHtml, /name="robots" content="noindex, nofollow"/);
+    assert.doesNotMatch(missingHtml, /rel="canonical"/);
+  } finally {
+    if (server.listening) {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
   }
 });
 

@@ -1,3 +1,5 @@
+import { engagementJourneyCopy } from "@shared/public-page-copy";
+
 export type PageMetadata = {
   title: string;
   description: string;
@@ -57,8 +59,7 @@ export const publicPages: Record<string, PageMetadata> = {
     structuredData: {
       "@type": "WebPage",
       name: "MarginMix | Make Margin Risk Visible",
-      description:
-        "Estimate engagement margin exposure with MarginMix’s leak calculator. A deeper risk assessment using SOWs, timesheets and proprietary information is planned.",
+      description: engagementJourneyCopy.summary,
       about: { "@id": organizationId },
     },
   },
@@ -71,8 +72,7 @@ export const publicPages: Record<string, PageMetadata> = {
     structuredData: {
       "@type": "WebPage",
       name: "MarginMix Platform",
-      description:
-        "Explore the available engagement leak calculator and the planned document based risk assessment. Document upload and analysis are not available yet.",
+      description: engagementJourneyCopy.summary,
       about: { "@id": organizationId },
     },
   },
@@ -260,4 +260,17 @@ export function resolvePageMetadata(path: string): ResolvedPageMetadata {
       image: socialImage,
     },
   };
+}
+
+export function isKnownPagePath(path: string): boolean {
+  const normalizedPath = path.length > 1 ? path.replace(/\/+$/, "") : path;
+  return (
+    Object.hasOwn(publicPages, normalizedPath) ||
+    normalizedPath.startsWith("/sign-in/") ||
+    normalizedPath.startsWith("/sign-up/")
+  );
+}
+
+export function pageResponseStatus(path: string): 200 | 404 {
+  return isKnownPagePath(path) ? 200 : 404;
 }

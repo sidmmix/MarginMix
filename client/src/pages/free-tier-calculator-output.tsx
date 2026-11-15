@@ -30,7 +30,11 @@ import {
   type LeakResult,
 } from "@shared/leak-engine";
 import { BILLING_MULTIPLIER } from "@shared/leak-engine";
-import { leakEstimateMethodologyCopy } from "@shared/leak-engine/methodology-copy";
+import {
+  leakEstimateMethodologyCopy,
+  leakEstimateSensitivityCopy,
+} from "@shared/leak-engine/methodology-copy";
+import { engagementJourneyCopy } from "@shared/public-page-copy";
 
 type TurnstileOptions = {
   sitekey: string;
@@ -129,13 +133,7 @@ function TurnstileCheck({
 }
 
 function confidenceCopy(hours: LeakResult["input"]["hourstracked"]): string {
-  if (hours === "no") {
-    return `The range uses ±30% because hours are not tracked. ${leakEstimateMethodologyCopy.range}`;
-  }
-  if (hours === "partly") {
-    return `The range uses ±20% because hours are partly tracked. ${leakEstimateMethodologyCopy.range}`;
-  }
-  return `The range uses ±12% because hours are tracked. ${leakEstimateMethodologyCopy.range}`;
+  return leakEstimateSensitivityCopy(hours);
 }
 
 function scopeSubtitle(result: LeakResult): string {
@@ -220,6 +218,9 @@ export default function FreeTierCalculatorOutputPage() {
         targetMarginPercent,
         exposureLow: result.leaklow,
         exposureHigh: result.leakhigh,
+        scopemove: input.scopemove,
+        scopebilled: input.scopebilled,
+        hourstracked: input.hourstracked,
       },
     };
 
@@ -259,6 +260,9 @@ export default function FreeTierCalculatorOutputPage() {
           <h1 className="text-3xl font-extrabold tracking-tight text-[#183b37] sm:text-4xl">Engagement leak analysis</h1>
           <p className="text-[#60776f] mt-2">
             Fee {formatCurrency(input.fee, currency)} over {input.months} month{input.months === 1 ? "" : "s"}. {fteDisplay} FTE.
+          </p>
+          <p className="mt-2 max-w-2xl text-sm text-[#60776f]">
+            {engagementJourneyCopy.calculator}
           </p>
         </header>
 
@@ -366,13 +370,14 @@ export default function FreeTierCalculatorOutputPage() {
             className={`free-tier-leak-methodology-content space-y-3 ${showMethodology ? "" : "hidden"}`}
           >
             <p>
+              {leakEstimateMethodologyCopy.model} {leakEstimateMethodologyCopy.scope}{" "}
               {leakEstimateMethodologyCopy.combined} These components can overlap, so this is not their additive total,
               verified loss, or recovered revenue.
             </p>
           <p>{confidenceCopy(input.hourstracked)}</p>
           <p>{scopeAssumptionCopy(result)}</p>
           <p>
-            {leakEstimateMethodologyCopy.model} {leakEstimateMethodologyCopy.period}{" "}
+            {leakEstimateMethodologyCopy.period}{" "}
             {leakEstimateMethodologyCopy.limits}
           </p>
           </div>
@@ -385,12 +390,10 @@ export default function FreeTierCalculatorOutputPage() {
             className="mm-action w-full sm:w-auto bg-[#146d58] hover:bg-[#0c5747]"
             onClick={handleCta}
           >
-            Review this engagement
+            Register interest in a detailed review
           </Button>
           <p className="text-sm text-[#60776f] max-w-xl">
-            Register interest in a planned deterministic risk assessment using your SOW, timesheet data and other
-            proprietary engagement information. Document upload and analysis are not available yet.
-            This request does not start an assessment. The calculator is not a substitute for checking underlying records.
+            {engagementJourneyCopy.assessment} {engagementJourneyCopy.availability} The calculator is not a substitute for checking underlying records.
           </p>
           <Link href="/free-tier/calculator" className="text-sm font-semibold text-[#146d58] hover:underline inline-block">
             Run another engagement
@@ -418,7 +421,7 @@ export default function FreeTierCalculatorOutputPage() {
                   Register Interest for a Detailed Review of Concerned Engagement/Account
                 </DialogTitle>
                 <DialogDescription>
-                  Register interest in the planned document based assessment; upload and analysis are not available yet.
+                  {engagementJourneyCopy.assessment} {engagementJourneyCopy.availability}{" "}
                   We’ll send your request and this engagement’s calculator summary to you and Sid.
                 </DialogDescription>
               </DialogHeader>
