@@ -6,6 +6,7 @@ import path from "node:path";
 import express from "express";
 import { XMLParser } from "fast-xml-parser";
 import { assertValidSitemapXml } from "./sitemap-xml";
+import { apiNotFoundMiddleware } from "../server/middlewares/api-not-found";
 import { serveStatic } from "../server/static";
 
 const mode = process.argv[2] ?? "production";
@@ -21,6 +22,9 @@ const server = createServer(app);
 let vite: Awaited<ReturnType<typeof import("../server/vite").setupVite>> | undefined;
 
 try {
+  app.get("/api/test-known", (_req, res) => res.json({ result: "known endpoint" }));
+  app.use("/api", apiNotFoundMiddleware);
+
   if (mode === "production") {
     serveStatic(app, path.resolve("dist/public"));
   } else {
@@ -32,6 +36,24 @@ try {
   const address = server.address();
   assert.ok(address && typeof address !== "string");
   const origin = `http://127.0.0.1:${address.port}`;
+
+  const knownApi = await fetch(`${origin}/api/test-known`);
+  assert.equal(knownApi.status, 200, `${mode}: registered API routes must retain their response`);
+  assert.match(knownApi.headers.get("content-type") ?? "", /application\/json/);
+  assert.deepEqual(await knownApi.json(), { result: "known endpoint" });
+
+  const unknownApi = await fetch(`${origin}/api/mistyped-endpoint?source=test`, {
+    redirect: "manual",
+    signal: AbortSignal.timeout(10_000),
+  });
+  assert.equal(unknownApi.status, 404, `${mode}: unknown API paths must return 404`);
+  assert.match(unknownApi.headers.get("content-type") ?? "", /application\/json/);
+  assert.deepEqual(await unknownApi.json(), {
+    error: "API endpoint not found",
+    message: "Check the URL and HTTP method, then try again.",
+    path: "/api/mistyped-endpoint",
+    method: "GET",
+  });
 
   const expected = readFileSync("client/public/sitemap.xml", "utf8");
   const parser = new XMLParser({ ignoreAttributes: false, ignorePiTags: true });
@@ -131,7 +153,7 @@ try {
   assert.doesNotMatch(missingHtml, /rel="canonical"/);
 
   console.log(
-    `Verified ${mode} sitemap delivery, public page canonicals, nested account flows and unknown-route 404s.`,
+    `Verified ${mode} API responses, sitemap delivery, public page canonicals, nested account flows and unknown-route 404s.`,
   );
 } finally {
   await vite?.environments.client.depsOptimizer?.scanProcessing;
