@@ -14,7 +14,7 @@
     "test:api-errors": "tsx --test server/middlewares/api-not-found.test.ts",
     "test:built-canonicals": "tsx scripts/test-built-canonicals.ts",
     "test:sitemap-dates": "tsx --test scripts/update-sitemap-lastmod.test.ts && tsx scripts/update-sitemap-lastmod.ts --check",
-    "test:sitemap-response": "tsx scripts/test-sitemap-response.ts",
+    "test:sitemap-response": "tsx scripts/test-sitemap-response.ts development && tsx scripts/test-sitemap-response.ts production",
     "sitemap:update": "tsx scripts/update-sitemap-lastmod.ts",
     "test:analytics": "tsx --test client/src/lib/analytics.test.ts",
     "test:gtm-consent": "tsx scripts/test-gtm-consent.ts",
@@ -130,7 +130,7 @@
     "tailwindcss": "^3.4.17",
     "tsx": "^4.19.1",
     "typescript": "5.6.3",
-    "vite": "^6.4.5"
+    "vite": "^6.4.6"
   },
   "optionalDependencies": {
     "bufferutil": "^4.0.8"

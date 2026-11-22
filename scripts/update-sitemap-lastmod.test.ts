@@ -50,6 +50,126 @@ function update(root: string, check: boolean) {
   });
 }
 
+function fixtureGit(root: string, ...args: string[]): string {
+  return execFileSync("git", args, {
+    cwd: root,
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      GIT_AUTHOR_NAME: "Sitemap test",
+      GIT_AUTHOR_EMAIL: "sitemap@example.invalid",
+      GIT_COMMITTER_NAME: "Sitemap test",
+      GIT_COMMITTER_EMAIL: "sitemap@example.invalid",
+      GIT_AUTHOR_DATE: "2020-01-02T12:00:00Z",
+      GIT_COMMITTER_DATE: "2020-01-02T12:00:00Z",
+    },
+  });
+}
+
+function withDependencyFixture(run: (root: string, file: string) => void): void {
+  withSitemap(validXml, (root, file) => {
+    for (const source of sourceFixturePaths) {
+      const target = path.join(root, source);
+      mkdirSync(path.dirname(target), { recursive: true });
+      const contents = source.endsWith("/landing.tsx")
+        ? 'import { shared } from "@/components/page-shared";\nexport const page = shared;\n'
+        : source.endsWith("/platform.tsx")
+          ? 'export { shared as page } from "../components/page-shared";\n'
+          : source.endsWith("/page-shared.tsx")
+            ? 'export { value as shared } from "./page-value";\n'
+            : "";
+      writeFileSync(target, contents);
+    }
+    fixtureGit(root, "init", "--quiet");
+    fixtureGit(root, "add", ".");
+    fixtureGit(root, "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "Base pages");
+    run(root, file);
+  });
+}
+
+function assertUpdatedDates(root: string, file: string, overrides: Record<string, string> = {}): void {
+  const expectedDates = new Map([
+    ["/", "2020-01-02"],
+    ["/platform", "2020-01-02"],
+    ["/founder", "2020-01-02"],
+    ["/why-choose", "2020-01-02"],
+    ["/free-tier/calculator", "2020-01-02"],
+    ...Object.entries(overrides),
+  ]);
+  const result = update(root, false);
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(readFileSync(file, "utf8"), updateSitemapDates(validXml, expectedDates, siteOrigin));
+  const checked = update(root, true);
+  assert.ifError(checked.error);
+  assert.equal(checked.status, 0, checked.stderr);
+}
+
+for (const state of ["unstaged", "staged", "untracked"] as const) {
+  test(`${state} shared dependency changes use today's UTC date only for importing pages`, () => {
+    withDependencyFixture((root, file) => {
+      // Both pages reach this dependency indirectly, through an alias or a relative re-export.
+      const dependency = "client/src/components/page-value.ts";
+      if (state !== "untracked") {
+        writeFileSync(path.join(root, dependency), "export const value = 'original';\n");
+        fixtureGit(root, "add", dependency);
+        fixtureGit(root, "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "Base dependency");
+      }
+      writeFileSync(path.join(root, dependency), "export const value = 'changed';\n");
+      if (state === "staged") fixtureGit(root, "add", dependency);
+
+      const before = new Date().toISOString().slice(0, 10);
+      const result = update(root, false);
+      const after = new Date().toISOString().slice(0, 10);
+      assert.ifError(result.error);
+      assert.equal(result.status, 0, result.stderr);
+      const actual = readFileSync(file, "utf8");
+      // Allow a run crossing UTC midnight, without accepting any other date.
+      assert.ok([before, after].some((date) => actual === updateSitemapDates(validXml, new Map([
+        ["/", date],
+        ["/platform", date],
+        ["/founder", "2020-01-02"],
+        ["/why-choose", "2020-01-02"],
+        ["/free-tier/calculator", "2020-01-02"],
+      ]), siteOrigin)), "only importing pages should receive the current UTC date");
+    });
+  });
+}
+
+test("unrelated committed, unstaged, staged, and untracked files leave every page date unchanged", () => {
+  withDependencyFixture((root, file) => {
+    const unrelated = "client/src/components/unused.tsx";
+    writeFileSync(path.join(root, unrelated), "export const unused = 'original';\n");
+    fixtureGit(root, "add", unrelated);
+    // A newer commit must not supersede the older, relevant page history.
+    execFileSync("git", [
+      "-c", "user.name=Sitemap test", "-c", "user.email=sitemap@example.invalid",
+      "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "Unrelated component",
+    ], {
+      cwd: root,
+      env: {
+        ...process.env,
+        GIT_AUTHOR_DATE: "2020-05-06T12:00:00Z",
+        GIT_COMMITTER_DATE: "2020-05-06T12:00:00Z",
+      },
+    });
+    assert.equal(fixtureGit(root, "log", "-1", "--format=%cs").trim(), "2020-05-06");
+    assertUpdatedDates(root, file);
+    const before = readFileSync(file);
+    const beforeStat = statSync(file, { bigint: true });
+
+    writeFileSync(path.join(root, unrelated), "export const unused = 'modified';\n");
+    assertUpdatedDates(root, file);
+    fixtureGit(root, "add", unrelated);
+    assertUpdatedDates(root, file);
+    writeFileSync(path.join(root, "README.md"), "Untracked unrelated content.\n");
+    assertUpdatedDates(root, file);
+    assert.deepEqual(readFileSync(file), before);
+    assert.equal(statSync(file, { bigint: true }).mtimeNs, beforeStat.mtimeNs,
+      "unrelated changes must not cause a sitemap rewrite");
+  });
+});
+
 const invalidDocuments = [
   ["mismatched closing tag", validXml.replace("</urlset>", "</sitemap>"), /well-formed XML/],
   ["unclosed trailing element", `${validXml}<broken>`, /well-formed XML/],
@@ -251,3 +371,101 @@ test("updates XML elements despite attributes and preserves comments and whitesp
     "only the parsed lastmod text should change",
   );
 });
+
+const formattingFixtures = [
+  ["whitespace in opening and closing tags", (xml: string) => xml
+    .replaceAll("<url>", "<url \n\t>")
+    .replaceAll("</url>", "</url \t>")
+    .replaceAll("<lastmod>", "<lastmod \n > \t")
+    .replaceAll("</lastmod>", " \r\n</lastmod \t>")],
+  ["attributes containing greater-than signs", (xml: string) => xml
+    .replaceAll("<url>", '<url data-note="a > b" data-other=\'c > d\'>')
+    .replaceAll("<lastmod>", '<lastmod source="fixture" data-note="x > y">')],
+  ["tag-shaped comments before and inside entries", (xml: string) => xml
+    .replaceAll("</lastmod>", '<!-- </url> fake closing tag --></lastmod>')
+    .replaceAll("<lastmod>", '<!-- <lastmod>1999-01-01</lastmod> -->\n<lastmod>')
+    .replaceAll("<url>", '<!-- <url><loc>fake</loc></url> -->\n<url>')
+    .replace("<urlset ", '<!-- <url><lastmod>1999-01-01</lastmod></url> -->\n<urlset ')],
+  ["CDATA, processing instructions, extensions and CRLF", (xml: string) => xml
+    .replaceAll("<url>", '<url><?note sample="<lastmod>fake</lastmod>"?>')
+    .replaceAll("<lastmod>2001-01-01</lastmod>",
+      '<lastmod><![CDATA[ 2001-01-01 ]]></lastmod><extra><![CDATA[<url><lastmod>fake</lastmod></url>]]></extra>')
+    .replaceAll("\n", "\r\n")],
+] as const;
+
+for (const [name, format] of formattingFixtures) {
+  test(`updates parsed dates with ${name} without rewriting unrelated bytes`, () => {
+    const xml = format(validXml);
+    // Use different dates to catch accidental misalignment between parsed URLs.
+    const dates = new Map([
+      ["/", "2025-01-01"],
+      ["/platform", "2025-02-02"],
+      ["/founder", "2025-03-03"],
+      ["/why-choose", "2025-04-04"],
+      ["/free-tier/calculator", "2025-05-05"],
+    ]);
+    const expected = format(validXml.replace(
+      /<loc>([^<]+)<\/loc>(\s*)<lastmod>2001-01-01<\/lastmod>/g,
+      (_, loc, whitespace) =>
+        `<loc>${loc}</loc>${whitespace}<lastmod>${dates.get(new URL(loc).pathname)}</lastmod>`,
+    ));
+    // Apply CDATA wrapping to all date values in the expected document too.
+    const expectedFormatted = name.startsWith("CDATA")
+      ? expected.replace(/<lastmod>(2025-[\d-]+)<\/lastmod>/g,
+        '<lastmod><![CDATA[ $1 ]]></lastmod><extra><![CDATA[<url><lastmod>fake</lastmod></url>]]></extra>')
+      : expected;
+    assert.equal(updateSitemapDates(xml, dates, siteOrigin), expectedFormatted);
+    assert.equal(updateSitemapDates(expectedFormatted, dates, siteOrigin), expectedFormatted,
+      "repeated updates should preserve every byte");
+  });
+}
+
+test("preserves comments and processing instructions within the lastmod text", () => {
+  const xml = `<urlset><url><loc>${siteOrigin}/</loc>
+<lastmod> <!-- before -->2001-<?keep unchanged?>01<!-- middle -->-01<!-- after --> </lastmod>
+</url></urlset>`;
+  const expected = xml.replace("2001-", "2025-06-07").replace("01<!-- middle -->-01", "<!-- middle -->");
+  assert.equal(updateSitemapDates(xml, new Map([["/", "2025-06-07"]]), siteOrigin), expected);
+});
+
+test("formatted XML works through stale checks, updates, and no-op checks", () => {
+  withDependencyFixture((root, file) => {
+    const xml = validXml
+      .replaceAll("<url>", '<!-- <url>fake</url> -->\r\n<url \n data-note="a > b">')
+      .replaceAll("<lastmod>2001-01-01</lastmod>",
+        '<lastmod \n source="fixture"> <!-- <lastmod>2001-01-01</lastmod> -->\r\n<![CDATA[ 2001-01-01 ]]></lastmod \t>');
+    writeFileSync(file, xml);
+    const before = statSync(file, { bigint: true }).mtimeNs;
+    const stale = update(root, true);
+    assert.equal(stale.status, 1, stale.stderr);
+    assert.match(stale.stderr, /Sitemap dates are stale/);
+    assert.equal(readFileSync(file, "utf8"), xml);
+    assert.equal(statSync(file, { bigint: true }).mtimeNs, before);
+
+    const updated = update(root, false);
+    assert.equal(updated.status, 0, updated.stderr);
+    // This fixture's fake comments use the same date deliberately.
+    const expected = xml.replace(/(?<=CDATA\[ )2001-01-01(?= \]\]>)/g, "2020-01-02");
+    assert.equal(readFileSync(file, "utf8"), expected);
+    const after = statSync(file, { bigint: true }).mtimeNs;
+    for (const check of [true, false]) {
+      const result = update(root, check);
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(readFileSync(file, "utf8"), expected);
+      assert.equal(statSync(file, { bigint: true }).mtimeNs, after);
+    }
+  });
+});
+
+for (const lastmod of [
+  "",
+  "<lastmod/>",
+  "<lastmod> </lastmod>",
+  "<lastmod>2001-01-01</lastmod><lastmod>2002-01-01</lastmod>",
+  "<lastmod>2001-01-01<extra>do not erase</extra></lastmod>",
+]) {
+  test(`rejects missing, empty, duplicate or nested lastmod: ${lastmod}`, () => {
+    const xml = `<urlset><url><loc>${siteOrigin}/</loc>${lastmod}</url></urlset>`;
+    assert.throws(() => updateSitemapDates(xml, new Map([["/", "2025-06-07"]]), siteOrigin), /lastmod/);
+  });
+}
