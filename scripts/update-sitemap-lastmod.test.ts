@@ -12,6 +12,10 @@ const script = fileURLToPath(new URL("./update-sitemap-lastmod.ts", import.meta.
 const tsx = fileURLToPath(import.meta.resolve("tsx"));
 const validXml = readFileSync(new URL("../client/public/sitemap.xml", import.meta.url), "utf8")
   .replace(/<lastmod>[^<]+<\/lastmod>/g, "<lastmod>2001-01-01</lastmod>");
+const duplicateLocationXml = validXml.replace(
+  "</urlset>",
+  `  <url><loc>${siteOrigin}/</loc><lastmod>2001-01-01</lastmod></url>\n</urlset>`,
+);
 const sourceFixturePaths = [
   "client/src/App.tsx",
   "client/src/index.css",
@@ -195,6 +199,40 @@ for (const [name, xml, expectedError] of invalidDocuments) {
       });
     });
   }
+}
+
+test("duplicate public routes fail explicitly before date replacements", () => {
+  assert.throws(
+    () => updateSitemapDates(
+      duplicateLocationXml,
+      new Map([
+        ["/", "2025-06-07"],
+        ["/platform", "2025-06-07"],
+        ["/founder", "2025-06-07"],
+        ["/why-choose", "2025-06-07"],
+        ["/free-tier/calculator", "2025-06-07"],
+      ]),
+      siteOrigin,
+    ),
+    /duplicate public route \//,
+  );
+});
+
+for (const check of [false, true]) {
+  test(`${check ? "check" : "update"} rejects duplicate public routes without touching the file`, () => {
+    withDependencyFixture((root, file) => {
+      writeFileSync(file, duplicateLocationXml);
+      const before = readFileSync(file);
+      const beforeStat = statSync(file, { bigint: true });
+      const result = update(root, check);
+      assert.ifError(result.error);
+      assert.equal(result.status, 1, result.stderr);
+      assert.match(result.stderr, /duplicate public route \//);
+      assert.deepEqual(readFileSync(file), before, "source bytes must remain identical");
+      assert.equal(statSync(file, { bigint: true }).mtimeNs, beforeStat.mtimeNs,
+        "rejected input must not be written");
+    });
+  });
 }
 
 test("valid XML preserves formatting, updates dates, and supports read-only checks", () => {

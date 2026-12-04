@@ -5,7 +5,7 @@ import { buildAuditQuestionnaireEmail } from "./audit-email";
 import { buildReportGroups } from "../shared/report-groups";
 import { buildVerdictReport } from "../shared/verdict-provenance";
 import { formatCurrency, type LeakCurrency } from "../shared/leak-engine";
-import { buildLeakReviewEngagementRows, type LeakReviewEngagementSummary } from "./leak-review-email-content";
+import { buildLeakReviewEngagementRows, type LeakReviewEngagementSummary, wrapLeakReviewEmailHtml } from "./leak-review-email-content";
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 
@@ -790,14 +790,14 @@ export async function sendLeakReviewInterestEmails(contact: {
     to: ["sid@marginmix.ai"],
     replyTo: contact.email,
     subject: `Detailed engagement review request from ${contact.name}`,
-    html: `
+    html: wrapLeakReviewEmailHtml(`
       <h1>Detailed engagement review request</h1>
       <p><strong>Full name:</strong> ${name}</p>
       <p><strong>Email:</strong> ${email}</p>
       <p><strong>Company:</strong> ${companyName}</p>
       <h2>Calculator engagement details</h2>
       ${engagementRows}
-    `,
+    `),
   });
   throwIfResendError(internalResult);
 
@@ -805,7 +805,7 @@ export async function sendLeakReviewInterestEmails(contact: {
     from: "MarginMix <sid@marginmix.ai>",
     to: [contact.email],
     subject: "We received your detailed engagement review request",
-    html: `
+    html: wrapLeakReviewEmailHtml(`
       <h1>Thank you, ${name}</h1>
       <p>We received your request for a detailed review. The details you submitted are included below for your records.</p>
       <p><strong>Full name:</strong> ${name}</p>
@@ -814,7 +814,7 @@ export async function sendLeakReviewInterestEmails(contact: {
       <h2>Engagement details</h2>
       ${engagementRows}
       <p>Sid at MarginMix will be in touch.</p>
-    `,
+    `),
   });
   throwIfResendError(confirmationResult);
 

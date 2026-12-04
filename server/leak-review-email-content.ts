@@ -27,6 +27,9 @@ export type LeakReviewEngagementSummary = {
   hourstracked: HoursTracked;
 };
 
+const emailParagraphStyle =
+  "margin: 0 0 10px; font-family: Arial, Helvetica, sans-serif; font-size: 15px; line-height: 1.6; overflow-wrap: anywhere; word-break: break-word; word-wrap: break-word;";
+
 function escapeHtml(value: string | number): string {
   return String(value).replace(/[&<>"']/g, (character) => {
     const entities: Record<string, string> = {
@@ -63,23 +66,48 @@ export function buildLeakReviewEngagementRows(
   }[engagement.hourstracked];
 
   return `
-    <p><strong>Fee for entered period:</strong> ${amount(engagement.fee)}</p>
-    <p><strong>Period:</strong> ${escapeHtml(engagement.months)} months</p>
-    <p><strong>Team size:</strong> ${escapeHtml(engagement.fte)} FTE</p>
-    <p><strong>Staff cost for entered period:</strong> ${amount(engagement.staffcost)}</p>
-    <p><strong>Target margin:</strong> ${escapeHtml(engagement.targetMarginPercent)}%</p>
-    <p><strong>Delivery exposure contribution:</strong> ${amount(estimate.deliveryleak)}</p>
-    <p><strong>Scope exposure contribution (midpoint):</strong> ${amount(estimate.scopeleak)}</p>
-    <p><strong>Indicative exposure range:</strong> ${amount(engagement.exposureLow)} to ${amount(engagement.exposureHigh)}</p>
-    <p><strong>Scope movement:</strong> ${escapeHtml(SCOPE_MOVE_LABELS[engagement.scopemove])}</p>
-    <p><strong>Scope billing status:</strong> ${escapeHtml(SCOPE_BILLED_LABELS[engagement.scopebilled])}</p>
-    <p><strong>Hours tracking:</strong> ${escapeHtml(hoursTrackedLabel)}</p>
-    <h3>Estimate assumptions</h3>
-    <p>${escapeHtml(leakEstimateMethodologyCopy.model)}</p>
-    <p>${escapeHtml(leakEstimateMethodologyCopy.scope)}</p>
-    <p>${escapeHtml(leakEstimateMethodologyCopy.combined)}</p>
-    <p>${escapeHtml(leakEstimateSensitivityCopy(engagement.hourstracked))}</p>
-    <p>${escapeHtml(leakEstimateMethodologyCopy.period)}</p>
-    <p>${escapeHtml(leakEstimateMethodologyCopy.limits)}</p>
+    <p style="${emailParagraphStyle}"><strong>Fee for entered period:</strong> ${amount(engagement.fee)}</p>
+    <p style="${emailParagraphStyle}"><strong>Period:</strong> ${escapeHtml(engagement.months)} months</p>
+    <p style="${emailParagraphStyle}"><strong>Team size:</strong> ${escapeHtml(engagement.fte)} FTE</p>
+    <p style="${emailParagraphStyle}"><strong>Staff cost for entered period:</strong> ${amount(engagement.staffcost)}</p>
+    <p style="${emailParagraphStyle}"><strong>Target margin:</strong> ${escapeHtml(engagement.targetMarginPercent)}%</p>
+    <p style="${emailParagraphStyle}"><strong>Delivery exposure contribution:</strong> ${amount(estimate.deliveryleak)}</p>
+    <p style="${emailParagraphStyle}"><strong>Scope exposure contribution (midpoint):</strong> ${amount(estimate.scopeleak)}</p>
+    <p style="${emailParagraphStyle}"><strong>Indicative exposure range:</strong> ${amount(engagement.exposureLow)} to ${amount(engagement.exposureHigh)}</p>
+    <p style="${emailParagraphStyle}"><strong>Scope movement:</strong> ${escapeHtml(SCOPE_MOVE_LABELS[engagement.scopemove])}</p>
+    <p style="${emailParagraphStyle}"><strong>Scope billing status:</strong> ${escapeHtml(SCOPE_BILLED_LABELS[engagement.scopebilled])}</p>
+    <p style="${emailParagraphStyle}"><strong>Hours tracking:</strong> ${escapeHtml(hoursTrackedLabel)}</p>
+    <h3 style="margin: 20px 0 8px; font-family: Arial, Helvetica, sans-serif; font-size: 17px; line-height: 1.4;">Estimate assumptions</h3>
+    <p style="${emailParagraphStyle}">${escapeHtml(leakEstimateMethodologyCopy.model)}</p>
+    <p style="${emailParagraphStyle}">${escapeHtml(leakEstimateMethodologyCopy.scope)}</p>
+    <p style="${emailParagraphStyle}">${escapeHtml(leakEstimateMethodologyCopy.combined)}</p>
+    <p style="${emailParagraphStyle}">${escapeHtml(leakEstimateSensitivityCopy(engagement.hourstracked))}</p>
+    <p style="${emailParagraphStyle}">${escapeHtml(leakEstimateMethodologyCopy.period)}</p>
+    <p style="${emailParagraphStyle}">${escapeHtml(leakEstimateMethodologyCopy.limits)}</p>
   `;
+}
+
+export function wrapLeakReviewEmailHtml(content: string): string {
+  return `<!doctype html>
+    <html>
+      <head>
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+      </head>
+      <body style="margin: 0; padding: 0; background-color: #f3f4f6; color: #111827; font-family: Arial, Helvetica, sans-serif;">
+        <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%" style="width: 100%; border-collapse: collapse; background-color: #f3f4f6;">
+          <tr>
+            <td align="center" style="padding: 16px 8px;">
+              <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%" style="width: 100%; max-width: 640px; table-layout: fixed; border-collapse: collapse; background-color: #ffffff;">
+                <tr>
+                  <td style="padding: 24px 20px; font-size: 15px; line-height: 1.6; overflow-wrap: anywhere; word-break: break-word; word-wrap: break-word;">
+                    ${content}
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+      </body>
+    </html>`;
 }

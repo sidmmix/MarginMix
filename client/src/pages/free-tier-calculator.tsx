@@ -15,14 +15,12 @@ import {
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { analytics } from "@/lib/analytics";
 import {
-  getSessionLeakEstimates,
-  LEAK_ESTIMATES_STORAGE_KEY,
+  saveSessionLeakEstimate,
 } from "@/lib/leak-estimates";
 import { engagementJourneyCopy } from "@shared/public-page-copy";
 import { leakEstimateMethodologyCopy } from "@shared/leak-engine/methodology-copy";
 import {
   computeLeak,
-  LEAK_RESULT_STORAGE_KEY,
   validateLeakInput,
   type LeakInput,
   type ScopeBilled,
@@ -57,6 +55,7 @@ export default function FreeTierCalculatorPage() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [warnings, setWarnings] = useState<string[]>([]);
   const [engagementName, setEngagementName] = useState("");
+  const [storageError, setStorageError] = useState(false);
   const startTracked = useRef(false);
 
   useEffect(() => {
@@ -126,13 +125,13 @@ export default function FreeTierCalculatorPage() {
     }
     setErrors({});
     const leak = computeLeak(parsed as LeakInput);
-    const existingEstimates = getSessionLeakEstimates();
-    const label = engagementName.trim().slice(0, 80) || `Engagement ${existingEstimates.length + 1}`;
-    sessionStorage.setItem(
-      LEAK_ESTIMATES_STORAGE_KEY,
-      JSON.stringify([...existingEstimates, { label, result: leak }]),
-    );
-    sessionStorage.setItem(LEAK_RESULT_STORAGE_KEY, JSON.stringify(leak));
+    setStorageError(false);
+    try {
+      saveSessionLeakEstimate(leak, engagementName.trim().slice(0, 80), window.sessionStorage);
+    } catch {
+      setStorageError(true);
+      return;
+    }
     analytics.leakFormSubmitted();
     setLocation("/free-tier/calculator/output");
   };
@@ -404,6 +403,16 @@ export default function FreeTierCalculatorPage() {
           <Button type="submit" className="mm-action w-full bg-[#146d58] hover:bg-[#0c5747] text-white py-6 text-base">
             Calculate and compare estimates
           </Button>
+
+          {storageError && (
+            <div role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800">
+              <p className="font-semibold">Your estimate could not be saved in this browser session.</p>
+              <p className="mt-1">
+                Your answers are still here. Allow session storage or free up browser storage, then select
+                “Calculate and compare estimates” to try again.
+              </p>
+            </div>
+          )}
 
           {Object.keys(errors).length > 0 && (
             <div role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm font-medium text-red-800">
