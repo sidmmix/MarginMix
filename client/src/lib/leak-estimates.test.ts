@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { computeLeak, LEAK_RESULT_STORAGE_KEY, type LeakInput } from "@shared/leak-engine";
-import { clearSessionLeakEstimates, LEAK_ESTIMATES_STORAGE_KEY, readStoredLeakEstimates } from "./leak-estimates";
+import {
+  clearSessionLeakEstimates,
+  LEAK_ESTIMATES_STORAGE_KEY,
+  readStoredLeakEstimates,
+  saveSessionLeakEstimate,
+} from "./leak-estimates";
 
 const input: LeakInput = {
   currency: "USD",
@@ -63,4 +68,49 @@ test("clearing estimates reports storage failures instead of claiming success", 
   assert.throws(() => clearSessionLeakEstimates({
     removeItem: () => { throw new Error("Storage unavailable"); },
   }), /Storage unavailable/);
+});
+
+test("saving an estimate writes the comparison list and current result", () => {
+  const entries = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => entries.get(key) ?? null,
+    setItem: (key: string, value: string) => { entries.set(key, value); },
+    removeItem: (key: string) => { entries.delete(key); },
+  };
+  const result = computeLeak(input);
+
+  saveSessionLeakEstimate(result, "  Northstar  ", storage);
+
+  assert.deepEqual(readStoredLeakEstimates(entries.get(LEAK_ESTIMATES_STORAGE_KEY) ?? null), [
+    { label: "Northstar", result },
+  ]);
+  assert.deepEqual(JSON.parse(entries.get(LEAK_RESULT_STORAGE_KEY) ?? "null"), result);
+});
+
+test("saving an estimate restores previous values when a storage write fails", () => {
+  const previousEstimates = JSON.stringify([{ label: "Existing", result: computeLeak(input) }]);
+  const previousResult = JSON.stringify(computeLeak({ ...input, fee: 80_000 }));
+  const entries = new Map([
+    [LEAK_ESTIMATES_STORAGE_KEY, previousEstimates],
+    [LEAK_RESULT_STORAGE_KEY, previousResult],
+  ]);
+  let rejectResultWrite = true;
+  const storage = {
+    getItem: (key: string) => entries.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      if (key === LEAK_RESULT_STORAGE_KEY && rejectResultWrite) {
+        rejectResultWrite = false;
+        throw new Error("Storage is full");
+      }
+      entries.set(key, value);
+    },
+    removeItem: (key: string) => { entries.delete(key); },
+  };
+
+  assert.throws(
+    () => saveSessionLeakEstimate(computeLeak({ ...input, fee: 120_000 }), "New", storage),
+    /Storage is full/,
+  );
+  assert.equal(entries.get(LEAK_ESTIMATES_STORAGE_KEY), previousEstimates);
+  assert.equal(entries.get(LEAK_RESULT_STORAGE_KEY), previousResult);
 });
