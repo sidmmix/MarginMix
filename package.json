@@ -1,8 +1,19 @@
 {
-  "name": "rest-express",
+  "name": "marginmix",
   "version": "1.0.0",
+  "description": "Margin visibility and engagement leak tools for media agencies.",
   "type": "module",
-  "license": "MIT",
+  "private": true,
+  "license": "UNLICENSED",
+  "homepage": "https://marginmix.ai",
+  "keywords": [
+    "marginmix",
+    "media-agencies",
+    "agency-profitability",
+    "margin-leak",
+    "financial-intelligence",
+    "media-planning"
+  ],
   "scripts": {
     "dev": "NODE_ENV=development tsx server/index.ts",
     "build": "npm run sitemap:update && npm run test:metadata && npm run test:api-errors && npm run test:sitemap-dates && npm run test:leak && npm run test:calculator-validation && vite build && npm run test:built-canonicals && esbuild server/index.ts --platform=node --packages=external --bundle --format=esm --outdir=dist && npm run test:sitemap-response",
