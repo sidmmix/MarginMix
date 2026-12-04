@@ -8,6 +8,8 @@ import test from "node:test";
 import { siteOrigin } from "../client/src/lib/route-metadata";
 import { updateSitemapDates } from "./sitemap-xml";
 
+const singleRouteXml = `<urlset><url><loc>${siteOrigin}/</loc><lastmod>2001-01-01</lastmod></url></urlset>`;
+
 const script = fileURLToPath(new URL("./update-sitemap-lastmod.ts", import.meta.url));
 const tsx = fileURLToPath(import.meta.resolve("tsx"));
 const validXml = readFileSync(new URL("../client/public/sitemap.xml", import.meta.url), "utf8")
@@ -409,6 +411,37 @@ test("updates XML elements despite attributes and preserves comments and whitesp
     "only the parsed lastmod text should change",
   );
 });
+
+for (const [date, expected] of [
+  ["2024-02-29", true],
+  ["2000-02-29", true],
+  ["2023-02-28", true],
+  ["2023-02-29", false],
+  ["1900-02-29", false],
+  ["2024-04-31", false],
+  ["2024-13-01", false],
+  ["2024-01-00", false],
+  ["2024-1-01", false],
+  ["2024-02-29&", false],
+  ["2024-02-29<extra>", false],
+  ['2024-02-29" onload="x', false],
+] as const) {
+  test(`${expected ? "accepts" : "rejects"} replacement date ${JSON.stringify(date)}`, () => {
+    const dates = new Map([["/", date]]);
+    if (expected) {
+      const updated = updateSitemapDates(singleRouteXml, dates, siteOrigin);
+      assert.equal(updated, singleRouteXml.replace("2001-01-01", date));
+      assert.doesNotThrow(() => updateSitemapDates(updated, dates, siteOrigin));
+    } else {
+      assert.throws(
+        () => updateSitemapDates(singleRouteXml, dates, siteOrigin),
+        /valid YYYY-MM-DD calendar date/,
+      );
+      assert.equal(singleRouteXml.includes(date), false,
+        "invalid replacement values must not be inserted into the XML");
+    }
+  });
+}
 
 const formattingFixtures = [
   ["whitespace in opening and closing tags", (xml: string) => xml

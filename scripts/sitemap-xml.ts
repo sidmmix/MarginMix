@@ -30,6 +30,23 @@ type SitemapEntry = {
 
 type TextRange = { start: number; end: number };
 
+function isCalendarDate(value: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return false;
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (year === 0 || month < 1 || month > 12 || day < 1) return false;
+
+  const leapYear = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const daysInMonth = [
+    31, leapYear ? 29 : 28, 31, 30, 31, 30,
+    31, 31, 30, 31, 30, 31,
+  ][month - 1];
+  return day <= daysInMonth;
+}
+
 function textValue(value: unknown): string | undefined {
   if (typeof value === "string") return value.trim();
   if (value && typeof value === "object" && "#text" in value) {
@@ -104,7 +121,7 @@ function lastmodTextRanges(xml: string, node: OrderedNode): TextRange[] {
   }
 
   const ranges: TextRange[] = [];
-  const contentEnd = xml.lastIndexOf("</", endIndex);
+  const contentEnd = xml.lastIndexOf("</", endIndex - 1);
   // Only scan content inside the element selected by the parser. Comments,
   // processing instructions, and CDATA delimiters are never replacement targets.
   for (let index = findTagEnd(xml, startIndex); index < contentEnd;) {
@@ -174,7 +191,10 @@ export function updateSitemapDates(
   entries.forEach((entry, index) => {
     const route = routes[index];
     const date = dates.get(route);
-    if (!date) throw new Error(`No sitemap date source is configured for ${route}`);
+    if (date === undefined) throw new Error(`No sitemap date source is configured for ${route}`);
+    if (!isCalendarDate(date)) {
+      throw new Error(`Sitemap date for ${route} must be a valid YYYY-MM-DD calendar date.`);
+    }
     const entryRanges = ranges[index];
     if (entryRanges.length !== 1 || !entry.lastmod) {
       throw new Error(`Sitemap entry must contain exactly one lastmod: ${route}`);
