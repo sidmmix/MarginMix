@@ -13,3 +13,4 @@
 - [Express fallback path preservation](express-fallback-path.md) — use the original URL when injecting route-specific content inside mounted catch-all middleware.
 - [XML parser behavior](xml-parser-declarations.md) — account for declaration keys and inclusive source-position boundaries when scanning XML.
 - [Public asset release checks](public-asset-release-checks.md) — exercise real serving handlers without requiring unrelated database or API credentials.
+- [Clerk nested-route browser expectations](clerk-nested-routes.md) — Clerk may normalize sign-in deep links or hand signup continuations to its hosted account page; assert rendered flow, not one final URL.
