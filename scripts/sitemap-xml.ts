@@ -148,21 +148,33 @@ export function updateSitemapDates(
   siteOrigin: string,
 ): string {
   const entries = parseSitemapEntries(xml);
+  const seen = new Set<string>();
+  const routes = entries.map((entry) => {
+    if (!entry.loc.startsWith(siteOrigin)) {
+      throw new Error(`Sitemap URL is outside ${siteOrigin}: ${entry.loc}`);
+    }
+    const route = entry.loc.slice(siteOrigin.length) || "/";
+    if (seen.has(route)) {
+      throw new Error(`Sitemap contains duplicate public route ${route}`);
+    }
+    seen.add(route);
+    return route;
+  });
+
+  for (const route of dates.keys()) {
+    if (!seen.has(route)) throw new Error(`Sitemap is missing the public route ${route}`);
+  }
+
   const ranges = findUrlLastmodRanges(xml);
   if (entries.length !== ranges.length) {
     throw new Error("Sitemap URL elements do not match parsed URL entries.");
   }
 
-  const seen = new Set<string>();
   const replacements: Array<TextRange & { value: string }> = [];
   entries.forEach((entry, index) => {
-    if (!entry.loc.startsWith(siteOrigin)) {
-      throw new Error(`Sitemap URL is outside ${siteOrigin}: ${entry.loc}`);
-    }
-    const route = entry.loc.slice(siteOrigin.length) || "/";
+    const route = routes[index];
     const date = dates.get(route);
     if (!date) throw new Error(`No sitemap date source is configured for ${route}`);
-    seen.add(route);
     const entryRanges = ranges[index];
     if (entryRanges.length !== 1 || !entry.lastmod) {
       throw new Error(`Sitemap entry must contain exactly one lastmod: ${route}`);
@@ -171,10 +183,6 @@ export function updateSitemapDates(
       replacements.push({ ...range, value: index === 0 ? date : "" });
     });
   });
-
-  for (const route of dates.keys()) {
-    if (!seen.has(route)) throw new Error(`Sitemap is missing the public route ${route}`);
-  }
 
   return replacements
     .sort((left, right) => right.start - left.start)
