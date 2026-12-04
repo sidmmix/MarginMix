@@ -1,8 +1,15 @@
 import { QueryClient, QueryFunction } from "@tanstack/react-query";
+import { getApiErrorMessage } from "./api-error";
 
 async function throwIfResNotOk(res: Response) {
   if (!res.ok) {
     const text = (await res.text()) || res.statusText;
+    let payload: unknown;
+    try {
+      payload = JSON.parse(text);
+    } catch {}
+    const message = getApiErrorMessage(payload);
+    if (message) throw new Error(`${res.status}: ${message}`);
     throw new Error(`${res.status}: ${text}`);
   }
 }

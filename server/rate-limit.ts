@@ -1,4 +1,5 @@
 import type { RequestHandler } from "express";
+import { sendApiError } from "./api-error";
 
 // Limits expensive public endpoints without requiring a new infrastructure service.
 // Apply both per-client and aggregate caps so a shared proxy IP cannot bypass the
@@ -25,7 +26,7 @@ export function publicRateLimit(limit: number, windowMs: number, globalLimit: nu
       }
       if (entry.count >= cap) {
         res.setHeader("Retry-After", String(Math.max(1, Math.ceil((entry.expiresAt - now) / 1000))));
-        return res.status(429).json({ success: false, message: "Too many requests. Please try again later." });
+        return sendApiError(res, 429, "RATE_LIMITED", "Too many requests. Please try again later.");
       }
     }
 

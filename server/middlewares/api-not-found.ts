@@ -1,10 +1,12 @@
 import type { Request, Response } from "express";
+import { sendApiError } from "../api-error";
 
 export function apiNotFoundMiddleware(req: Request, res: Response): void {
-  res.status(404).json({
-    error: "API endpoint not found",
-    message: "Check the URL and HTTP method, then try again.",
-    path: `${req.baseUrl}${req.path}`,
-    method: req.method,
-  });
+  sendApiError(
+    res,
+    404,
+    "API_NOT_FOUND",
+    "API endpoint not found. Check the URL and HTTP method, then try again.",
+    { path: `${req.baseUrl}${req.path}`, method: req.method },
+  );
 }

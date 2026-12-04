@@ -10,6 +10,7 @@ import {
   validateAuditAnswer,
 } from "@shared/audit-questionnaire";
 import type { AuditAnswers, AuditQuestion } from "@shared/audit-questionnaire";
+import { getApiErrorMessage } from "@/lib/api-error";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { BrandName } from "@/components/brand-name";
 import { Header } from "@/components/header";
@@ -285,7 +286,7 @@ export default function AuditQuestions() {
         body: JSON.stringify({ version: 1, answers: getApplicableAnswers(answers), submissionId: stableId }),
       });
       const body = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(body.message || `Submission failed (${response.status}). Please try again.`);
+      if (!response.ok) throw new Error(getApiErrorMessage(body) || `Submission failed (${response.status}). Please try again.`);
       if (!body.id || !body.submittedAt) throw new Error("The server response was incomplete. Your answers have not been confirmed; please retry.");
       setSubmitted({ id: String(body.id), submittedAt: String(body.submittedAt) });
       setShowThankYou(true);

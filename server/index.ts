@@ -10,6 +10,7 @@ import {
   getClerkProxyHost,
 } from "./middlewares/clerkProxyMiddleware";
 import { apiNotFoundMiddleware } from "./middlewares/api-not-found";
+import { sendApiError } from "./api-error";
 
 // Validate required environment variables at startup
 const REQUIRED_ENV_VARS = ["NEON_DATABASE_URL"] as const;
@@ -100,11 +101,25 @@ app.use((req, res, next) => {
 
   app.use("/api", apiNotFoundMiddleware);
 
-  app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
+  app.use((err: any, req: Request, res: Response, _next: NextFunction) => {
     const status = err.status || err.statusCode || 500;
     console.error("Unhandled request error:", err);
     if (!res.headersSent) {
-      res.status(status).json({ message: status >= 500 ? "Internal Server Error" : err.message });
+      if (req.path.startsWith("/api/") || req.path === "/api") {
+        const code = status === 413
+          ? "REQUEST_TOO_LARGE"
+          : status >= 500
+            ? "INTERNAL_SERVER_ERROR"
+            : "INVALID_REQUEST";
+        sendApiError(
+          res,
+          status,
+          code,
+          status >= 500 ? "Internal Server Error" : err.message || "Invalid request",
+        );
+      } else {
+        res.status(status).json({ message: status >= 500 ? "Internal Server Error" : err.message });
+      }
     }
   });
 

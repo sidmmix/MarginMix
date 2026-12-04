@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod/v4";
 import { getApplicableAnswers, getVisibleQuestions, validateAuditAnswer, type AuditAnswers } from "../shared/audit-questionnaire";
 import { publicRateLimit } from "./rate-limit";
+import { sendApiError } from "./api-error";
 
 const answerSchema = z.union([
   z.string().max(12000),
@@ -32,12 +33,12 @@ export function createAuditSubmissionHandler(save: SaveAuditSubmission, deliver:
   return async (req, res) => {
     // Bound this endpoint below the application's general JSON body limit.
     if (Buffer.byteLength(JSON.stringify(req.body ?? {})) > 512_000) {
-      res.status(413).json({ message: "This intake is too large. Shorten long answers or reduce table rows." });
+      sendApiError(res, 413, "REQUEST_TOO_LARGE", "This intake is too large. Shorten long answers or reduce table rows.");
       return;
     }
     const parsed = intakeSchema.safeParse(req.body);
     if (!parsed.success || Object.keys(parsed.data.answers).length > 120) {
-      res.status(400).json({ message: "Invalid audit submission. Review your answers and try again." });
+      sendApiError(res, 400, "VALIDATION_ERROR", "Invalid audit submission. Review your answers and try again.");
       return;
     }
     const answers = getApplicableAnswers(parsed.data.answers as AuditAnswers);
@@ -45,7 +46,7 @@ export function createAuditSubmissionHandler(save: SaveAuditSubmission, deliver:
     for (const question of questions) {
       const error = validateAuditAnswer(question, answers[question.id]);
       if (error) {
-        res.status(400).json({ message: `${question.title} ${error}`, questionId: question.id });
+        sendApiError(res, 400, "VALIDATION_ERROR", `${question.title} ${error}`, { questionId: question.id });
         return;
       }
     }
@@ -60,7 +61,7 @@ export function createAuditSubmissionHandler(save: SaveAuditSubmission, deliver:
       const saved = await save({ id: parsed.data.submissionId, answers, payloadHash });
       persisted = true;
       if (saved.payloadHash !== payloadHash) {
-        res.status(409).json({ message: "This reference already contains different answers. Edit an answer to start a new submission, then retry." });
+        sendApiError(res, 409, "CONFLICT", "This reference already contains different answers. Edit an answer to start a new submission, then retry.");
         return;
       }
       await deliver({ ...saved, answers });
@@ -68,9 +69,14 @@ export function createAuditSubmissionHandler(save: SaveAuditSubmission, deliver:
     } catch {
       // Never log contact details or agency financial data.
       console.error(`[audit-intake] ${persisted ? "Email delivery was not confirmed" : "Could not persist submission"}`);
-      res.status(503).json({ message: persisted
-        ? "Your responses are saved, but we could not confirm the PDF email. Please retry submission; your answers will not be duplicated."
-        : "We could not save your intake. Your draft is still available; please retry." });
+      sendApiError(
+        res,
+        503,
+        "SERVICE_UNAVAILABLE",
+        persisted
+          ? "Your responses are saved, but we could not confirm the PDF email. Please retry submission; your answers will not be duplicated."
+          : "We could not save your intake. Your draft is still available; please retry.",
+      );
     }
   };
 }

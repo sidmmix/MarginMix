@@ -23,7 +23,7 @@
     "test:calculator-validation": "tsx scripts/test-calculator-validation.ts",
     "test:clear-estimates": "tsx scripts/test-clear-estimates.ts",
     "test:metadata": "tsx --test client/src/lib/route-metadata.test.ts",
-    "test:api-errors": "tsx --test server/middlewares/api-not-found.test.ts",
+    "test:api-errors": "tsx --test server/middlewares/api-not-found.test.ts client/src/lib/api-error.test.ts",
     "test:built-canonicals": "tsx scripts/test-built-canonicals.ts",
     "test:sitemap-dates": "tsx --test scripts/update-sitemap-lastmod.test.ts && tsx scripts/update-sitemap-lastmod.ts --check",
     "test:sitemap-response": "tsx scripts/test-sitemap-response.ts development && tsx scripts/test-sitemap-response.ts production",

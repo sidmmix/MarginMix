@@ -14,6 +14,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { analytics } from "@/lib/analytics";
+import { getApiErrorMessage } from "@/lib/api-error";
 import { ChevronDown } from "lucide-react";
 import LeakEstimateComparison from "@/components/leak-estimate-comparison";
 import {
@@ -257,7 +258,7 @@ export default function FreeTierCalculatorOutputPage() {
       });
       const responseBody = await response.json().catch(() => ({}));
       if (!response.ok) {
-        throw new Error(responseBody.message || "Unable to send your request right now. Please try again.");
+        throw new Error(getApiErrorMessage(responseBody) || "Unable to send your request right now. Please try again.");
       }
       setReviewSubmitted(true);
     } catch (error) {

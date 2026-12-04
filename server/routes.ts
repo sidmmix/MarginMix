@@ -21,6 +21,7 @@ import { executeDecisionEngine, DecisionObject } from "./decision-engine";
 import { generateNarrative, generateFallbackNarrative } from "./narrative-generator";
 import { renderDecisionMemoPDF, renderAssessmentOutputPDF, generatePDFFilename } from "./pdf-renderer";
 import type { InsertMarginAssessment } from "@shared/schema";
+import { sendApiError } from "./api-error";
 
 // Initialize OpenAI client
 const openai = new OpenAI({
@@ -37,7 +38,7 @@ const requireAuth = (req: any, res: any, next: any) => {
   // Security: Rate limiting for authentication attempts
   const attempts = authAttempts.get(clientIP);
   if (attempts && attempts.count >= 10 && now - attempts.lastAttempt < 15 * 60 * 1000) {
-    return res.status(429).json({ message: "Too many authentication attempts. Try again later." });
+    return sendApiError(res, 429, "AUTH_RATE_LIMITED", "Too many authentication attempts. Try again later.");
   }
 
   const auth = getAuth(req);
@@ -57,7 +58,7 @@ const requireAuth = (req: any, res: any, next: any) => {
     authAttempts.set(clientIP, { count: 1, lastAttempt: now });
   }
   
-  return res.status(401).json({ message: "Authentication required" });
+  return sendApiError(res, 401, "AUTHENTICATION_REQUIRED", "Authentication required");
 };
 
 export interface AssessmentRouteDependencies {
@@ -79,7 +80,7 @@ export function registerRoutes(
       const { query, platform, geo, limit } = req.body;
 
       if (!query || typeof query !== 'string') {
-        return res.status(400).json({ message: "Query text is required" });
+        return sendApiError(res, 400, "VALIDATION_ERROR", "Query text is required");
       }
 
       // Cap limit to prevent expensive runaway queries
@@ -94,7 +95,7 @@ export function registerRoutes(
 
       const queryEmbedding = embeddingResponse.data?.[0]?.embedding;
       if (!queryEmbedding) {
-        return res.status(500).json({ message: "Failed to generate search embedding" });
+        return sendApiError(res, 500, "INTERNAL_SERVER_ERROR", "Failed to generate search embedding");
       }
 
       // Search with hybrid approach: semantic similarity + exact filters
@@ -115,7 +116,7 @@ export function registerRoutes(
       });
     } catch (error: any) {
       console.error("Error searching benchmarks:", error);
-      res.status(500).json({ message: "Error searching benchmarks" });
+      sendApiError(res, 500, "INTERNAL_SERVER_ERROR", "Error searching benchmarks");
     }
   });
 
@@ -131,7 +132,7 @@ export function registerRoutes(
       res.json(benchmarks);
     } catch (error) {
       console.error("Error fetching benchmarks:", error);
-      res.status(500).json({ message: "Internal server error" });
+      sendApiError(res, 500, "INTERNAL_SERVER_ERROR", "Internal server error");
     }
   });
 
@@ -141,31 +142,24 @@ export function registerRoutes(
       const { url } = req.body;
       
       if (!url) {
-        return res.status(400).json({ 
-          success: false,
-          message: "URL is required",
-          brief: null
-        });
+        return sendApiError(res, 400, "VALIDATION_ERROR", "URL is required");
       }
 
       // Validate the URL and all resolved destination addresses before scraping.
       if (typeof url !== "string") {
-        return res.status(400).json({ 
-          success: false,
-          message: "Invalid URL format",
-          brief: null
-        });
+        return sendApiError(res, 400, "VALIDATION_ERROR", "Invalid URL format");
       }
       try {
         await assertSafePublicUrl(url);
       } catch (error) {
-        return res.status(400).json({ 
-          success: false,
-          message: error instanceof UnsafeUrlError && error.message === "Invalid URL format"
+        return sendApiError(
+          res,
+          400,
+          "VALIDATION_ERROR",
+          error instanceof UnsafeUrlError && error.message === "Invalid URL format"
             ? "Invalid URL format"
             : "URL not allowed",
-          brief: null
-        });
+        );
       }
 
       console.log(`[API] DNA Scraper request for: ${url}`);
@@ -181,11 +175,7 @@ export function registerRoutes(
       
     } catch (error: any) {
       console.error("DNA Scraper error:", error);
-      res.status(500).json({ 
-        success: false,
-        message: "Error generating Brand Brief",
-        brief: null
-      });
+      sendApiError(res, 500, "INTERNAL_SERVER_ERROR", "Error generating Brand Brief");
     }
   });
 
@@ -206,21 +196,12 @@ export function registerRoutes(
         email.length > 255 ||
         token.length > 2048
       ) {
-        return res.status(400).send(`
-          <!DOCTYPE html>
-          <html>
-          <head><title>Invalid Request</title></head>
-          <body style="font-family: Arial, sans-serif; text-align: center; padding: 50px;">
-            <h1 style="color: #dc2626;">Invalid Request</h1>
-            <p>Missing required parameters.</p>
-          </body>
-          </html>
-        `);
+        return sendApiError(res, 400, "VALIDATION_ERROR", "Missing required parameters.");
       }
       
       const payload = verifyFeedbackToken(token);
       if (!payload || payload.name !== name || payload.email !== email) {
-        return res.status(400).send("Invalid or expired feedback link.");
+        return sendApiError(res, 400, "VALIDATION_ERROR", "Invalid or expired feedback link.");
       }
       const feedbackResponse = response;
       const fullName = payload.name;
@@ -277,16 +258,7 @@ export function registerRoutes(
       `);
     } catch (error: any) {
       console.error("Feedback endpoint error:", error);
-      res.status(500).send(`
-        <!DOCTYPE html>
-        <html>
-        <head><title>Error</title></head>
-        <body style="font-family: Arial, sans-serif; text-align: center; padding: 50px;">
-          <h1 style="color: #dc2626;">Something went wrong</h1>
-          <p>Please try again later.</p>
-        </body>
-        </html>
-      `);
+      sendApiError(res, 500, "INTERNAL_SERVER_ERROR", "Something went wrong. Please try again later.");
     }
   });
 
@@ -304,16 +276,16 @@ export function registerRoutes(
       res.status(200).json({ success: true });
     } catch (error: any) {
       if (error.name === "ZodError") {
-        return res.status(400).json({
-          success: false,
-          message: error.issues?.[0]?.message || "Please check the form fields.",
-        });
+        return sendApiError(
+          res,
+          400,
+          "VALIDATION_ERROR",
+          error.issues?.[0]?.message || "Please check the form fields.",
+          error.issues,
+        );
       }
       console.error("Contact request error:", error);
-      res.status(500).json({
-        success: false,
-        message: "Unable to send your message right now. Please try again.",
-      });
+      sendApiError(res, 500, "INTERNAL_SERVER_ERROR", "Unable to send your message right now. Please try again.");
     }
   });
 
@@ -348,10 +320,7 @@ export function registerRoutes(
           .filter(Boolean),
       );
       if (!turnstileSecret || expectedHostnames.size === 0) {
-        return res.status(503).json({
-          success: false,
-          message: "The security check is not fully configured yet. Please try again later.",
-        });
+        return sendApiError(res, 503, "SERVICE_UNAVAILABLE", "The security check is not fully configured yet. Please try again later.");
       }
 
       let verification: { success?: boolean; hostname?: string; action?: string };
@@ -370,10 +339,7 @@ export function registerRoutes(
         verification = await verificationResponse.json();
       } catch (verificationError) {
         console.error("Turnstile verification is unavailable:", verificationError);
-        return res.status(503).json({
-          success: false,
-          message: "The security check could not be verified. Please try again.",
-        });
+        return sendApiError(res, 503, "SERVICE_UNAVAILABLE", "The security check could not be verified. Please try again.");
       }
 
       if (
@@ -381,10 +347,7 @@ export function registerRoutes(
         !expectedHostnames.has(verification.hostname?.toLowerCase() ?? "") ||
         verification.action !== "leak_review_interest"
       ) {
-        return res.status(403).json({
-          success: false,
-          message: "The security check did not pass. Please complete it and try again.",
-        });
+        return sendApiError(res, 403, "SECURITY_CHECK_FAILED", "The security check did not pass. Please complete it and try again.");
       }
 
       await sendLeakReviewInterestEmails(request);
@@ -392,16 +355,16 @@ export function registerRoutes(
       res.status(200).json({ success: true });
     } catch (error: any) {
       if (error.name === "ZodError") {
-        return res.status(400).json({
-          success: false,
-          message: error.issues?.[0]?.message || "Please check the form fields.",
-        });
+        return sendApiError(
+          res,
+          400,
+          "VALIDATION_ERROR",
+          error.issues?.[0]?.message || "Please check the form fields.",
+          error.issues,
+        );
       }
       console.error("Leak calculator review request error:", error);
-      res.status(500).json({
-        success: false,
-        message: "Unable to send your request right now. Please try again.",
-      });
+      sendApiError(res, 500, "INTERNAL_SERVER_ERROR", "Unable to send your request right now. Please try again.");
     }
   });
 
@@ -491,10 +454,7 @@ export function registerRoutes(
         console.log(`PDFs generated for: ${validatedData.organisationName}`);
       } catch (pdfError: any) {
         console.error("Failed to generate PDFs:", pdfError.message);
-        return res.status(500).json({
-          success: false,
-          message: "Failed to generate PDF reports"
-        });
+        return sendApiError(res, 500, "INTERNAL_SERVER_ERROR", "Failed to generate PDF reports");
       }
       
       const decisionMemoFilename = generatePDFFilename("decision_memo", validatedData.fullName, validatedData.organisationName);
@@ -525,16 +485,9 @@ export function registerRoutes(
     } catch (error: any) {
       console.error("Assessment submission error:", error);
       if (error.name === "ZodError") {
-        return res.status(400).json({ 
-          success: false, 
-          message: "Validation error", 
-          errors: error.issues
-        });
+        return sendApiError(res, 400, "VALIDATION_ERROR", "Validation error", error.issues);
       }
-      res.status(500).json({ 
-        success: false, 
-        message: "Failed to submit assessment" 
-      });
+      sendApiError(res, 500, "INTERNAL_SERVER_ERROR", "Failed to submit assessment");
     }
   });
 

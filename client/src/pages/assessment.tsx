@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { analytics } from "@/lib/analytics";
+import { getApiErrorMessage } from "@/lib/api-error";
 import { buildReportGroups } from "@shared/report-groups";
 import { buildVerdictReport } from "@shared/verdict-provenance";
 import { downloadPdf, prepareAssessmentDownloads, releaseAssessmentDownloads, type AssessmentDownloads } from "@/lib/pdf-download";
@@ -771,7 +772,7 @@ export default function Assessment() {
         throw new Error("Your PDF reports were not returned. Please submit again.");
       } else {
         let errorMsg = "Please try again.";
-        try { errorMsg = (await response.json()).message || errorMsg; } catch (_) {}
+        try { errorMsg = getApiErrorMessage(await response.json()) || errorMsg; } catch (_) {}
         toast({
           title: "Submission Failed",
           description: errorMsg,
@@ -803,7 +804,7 @@ export default function Assessment() {
 
       const result = await response.json();
       if (!response.ok) {
-        throw new Error(result.message || "Unable to send your message.");
+        throw new Error(getApiErrorMessage(result) || "Unable to send your message.");
       }
 
       setContactSubmitted(true);
