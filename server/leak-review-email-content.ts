@@ -6,6 +6,7 @@ import {
   type ScopeBilled,
   type ScopeMove,
   type HoursTracked,
+  computeLeak,
 } from "../shared/leak-engine";
 import {
   leakEstimateMethodologyCopy,
@@ -44,6 +45,17 @@ export function buildLeakReviewEngagementRows(
 ): string {
   const amount = (value: number) =>
     escapeHtml(formatCurrency(value, engagement.currency, { decimals: 2 }));
+  const estimate = computeLeak({
+    currency: engagement.currency,
+    fee: engagement.fee,
+    months: engagement.months,
+    fte: engagement.fte,
+    staffcost: engagement.staffcost,
+    targetMarginPercent: engagement.targetMarginPercent,
+    scopemove: engagement.scopemove,
+    scopebilled: engagement.scopebilled,
+    hourstracked: engagement.hourstracked,
+  });
   const hoursTrackedLabel = {
     yes: "Tracked",
     partly: "Partly tracked",
@@ -56,6 +68,8 @@ export function buildLeakReviewEngagementRows(
     <p><strong>Team size:</strong> ${escapeHtml(engagement.fte)} FTE</p>
     <p><strong>Staff cost for entered period:</strong> ${amount(engagement.staffcost)}</p>
     <p><strong>Target margin:</strong> ${escapeHtml(engagement.targetMarginPercent)}%</p>
+    <p><strong>Delivery exposure contribution:</strong> ${amount(estimate.deliveryleak)}</p>
+    <p><strong>Scope exposure contribution (midpoint):</strong> ${amount(estimate.scopeleak)}</p>
     <p><strong>Indicative exposure range:</strong> ${amount(engagement.exposureLow)} to ${amount(engagement.exposureHigh)}</p>
     <p><strong>Scope movement:</strong> ${escapeHtml(SCOPE_MOVE_LABELS[engagement.scopemove])}</p>
     <p><strong>Scope billing status:</strong> ${escapeHtml(SCOPE_BILLED_LABELS[engagement.scopebilled])}</p>

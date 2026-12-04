@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { buildLeakReviewEngagementRows } from "./leak-review-email-content";
 import { leakEstimateMethodologyCopy } from "../shared/leak-engine/methodology-copy";
+import { computeLeak, formatCurrency } from "../shared/leak-engine";
 
 test("review email summary includes calculator inputs and their assumptions", () => {
   const html = buildLeakReviewEngagementRows({
@@ -35,6 +36,39 @@ test("review email summary includes calculator inputs and their assumptions", ()
   ]) {
     assert.ok(html.includes(expected), `email summary must include ${expected}`);
   }
+});
+
+test("review email shows delivery and scope contributions from the calculator method", () => {
+  const engagement = {
+    currency: "USD" as const,
+    fee: 100_000,
+    months: 3,
+    fte: 3,
+    staffcost: 80_000,
+    targetMarginPercent: 40,
+    scopemove: "moderate" as const,
+    scopebilled: "unbilled" as const,
+    hourstracked: "no" as const,
+  };
+  const estimate = computeLeak(engagement);
+  const html = buildLeakReviewEngagementRows({
+    ...engagement,
+    exposureLow: estimate.leaklow,
+    exposureHigh: estimate.leakhigh,
+  });
+
+  assert.equal(estimate.deliveryleak, 20_000);
+  assert.equal(Math.round(estimate.scopeleak), 7_000);
+  assert.ok(html.includes(
+    `<strong>Delivery exposure contribution:</strong> ${formatCurrency(estimate.deliveryleak, "USD", { decimals: 2 })}`,
+  ));
+  assert.ok(html.includes(
+    `<strong>Scope exposure contribution (midpoint):</strong> ${formatCurrency(estimate.scopeleak, "USD", { decimals: 2 })}`,
+  ));
+  assert.ok(html.includes(
+    `<strong>Indicative exposure range:</strong> ${formatCurrency(estimate.leaklow, "USD", { decimals: 2 })} to ${formatCurrency(estimate.leakhigh, "USD", { decimals: 2 })}`,
+  ));
+  assert.ok(html.includes("not audited loss or recovered revenue"));
 });
 
 test("internal and confirmation emails both include the shared assumptions", () => {
