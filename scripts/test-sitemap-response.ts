@@ -49,10 +49,14 @@ try {
   assert.equal(unknownApi.status, 404, `${mode}: unknown API paths must return 404`);
   assert.match(unknownApi.headers.get("content-type") ?? "", /application\/json/);
   assert.deepEqual(await unknownApi.json(), {
-    error: "API endpoint not found",
-    message: "Check the URL and HTTP method, then try again.",
-    path: "/api/mistyped-endpoint",
-    method: "GET",
+    error: {
+      code: "API_NOT_FOUND",
+      message: "API endpoint not found. Check the URL and HTTP method, then try again.",
+      details: {
+        path: "/api/mistyped-endpoint",
+        method: "GET",
+      },
+    },
   });
 
   const expected = readFileSync("client/public/sitemap.xml", "utf8");
