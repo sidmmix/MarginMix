@@ -8,6 +8,7 @@ import { XMLParser } from "fast-xml-parser";
 import { assertValidSitemapXml } from "./sitemap-xml";
 import { apiNotFoundMiddleware } from "../server/middlewares/api-not-found";
 import { serveStatic } from "../server/static";
+import { requestErrorHandler } from "../server/api-error";
 
 const mode = process.argv[2] ?? "production";
 assert.ok(
@@ -22,8 +23,11 @@ const server = createServer(app);
 let vite: Awaited<ReturnType<typeof import("../server/vite").setupVite>> | undefined;
 
 try {
+  app.use(express.json({ limit: "10mb" }));
   app.get("/api/test-known", (_req, res) => res.json({ result: "known endpoint" }));
+  app.post("/api/test-json", (req, res) => res.json({ received: req.body }));
   app.use("/api", apiNotFoundMiddleware);
+  app.use(requestErrorHandler);
 
   if (mode === "production") {
     serveStatic(app, path.resolve("dist/public"));
@@ -41,6 +45,30 @@ try {
   assert.equal(knownApi.status, 200, `${mode}: registered API routes must retain their response`);
   assert.match(knownApi.headers.get("content-type") ?? "", /application\/json/);
   assert.deepEqual(await knownApi.json(), { result: "known endpoint" });
+
+  const validJson = await fetch(`${origin}/api/test-json`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ value: "valid" }),
+  });
+  assert.equal(validJson.status, 200, `${mode}: valid JSON API requests must retain their response`);
+  assert.deepEqual(await validJson.json(), { received: { value: "valid" } });
+
+  const malformedJson = await fetch(`${origin}/api/test-json`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: '{"value":',
+  });
+  assert.equal(malformedJson.status, 400, `${mode}: malformed JSON must remain a client error`);
+  assert.match(malformedJson.headers.get("content-type") ?? "", /application\/json/);
+  const malformedBody = await malformedJson.json();
+  assert.deepEqual(malformedBody, {
+    error: {
+      code: "INVALID_REQUEST",
+      message: "Request body must contain valid JSON.",
+    },
+  });
+  assert.doesNotMatch(JSON.stringify(malformedBody), /Unexpected token|JSON input|position \d+/i);
 
   const unknownApi = await fetch(`${origin}/api/mistyped-endpoint?source=test`, {
     redirect: "manual",
