@@ -1,4 +1,5 @@
 import { useAuth as useClerkAuth, useClerk, useUser } from "@clerk/react";
+import { getSafeReturnTo, getSignInUrl, getSignUpUrl } from "@/lib/auth-routes";
 
 export function useAuth() {
   const { isLoaded, isSignedIn } = useClerkAuth();
@@ -6,11 +7,19 @@ export function useAuth() {
   const { signOut } = useClerk();
 
   const redirectToSignIn = async (_credentials?: unknown) => {
-    window.location.assign("/sign-in");
+    const returnTo = getSafeReturnTo(
+      window.location.href,
+      window.location.origin,
+    );
+    window.location.assign(getSignInUrl(returnTo));
   };
 
   const redirectToSignUp = async (_details?: unknown) => {
-    window.location.assign("/sign-up");
+    const returnTo = getSafeReturnTo(
+      window.location.href,
+      window.location.origin,
+    );
+    window.location.assign(getSignUpUrl(returnTo));
   };
 
   return {

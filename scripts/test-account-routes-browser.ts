@@ -21,6 +21,11 @@ const cases = [
     path: "/sign-up/continue?redirect_url=%2Fdashboard",
     flow: "sign-up",
   },
+  {
+    path: "/dashboard?tab=activity#recent",
+    flow: "sign-in",
+    expectedReturnTo: "/dashboard?tab=activity#recent",
+  },
 ] as const;
 
 async function assertVisibleFlow(page: Page, flow: (typeof cases)[number]["flow"]) {
@@ -62,7 +67,15 @@ try {
     assert.equal(response?.status(), 200, `${testCase.path} should load successfully.`);
     await assertVisibleFlow(page, testCase.flow);
 
-    if (testCase.flow === "sign-in") {
+    if ("expectedReturnTo" in testCase) {
+      const redirectUrl = new URL(page.url()).searchParams.get("redirect_url");
+      assert.ok(redirectUrl, "Protected routes should retain their destination.");
+      const redirectTarget = new URL(redirectUrl, baseUrl);
+      const expectedTarget = new URL(testCase.expectedReturnTo, baseUrl);
+      assert.equal(redirectTarget.pathname, expectedTarget.pathname);
+      assert.equal(redirectTarget.search, expectedTarget.search);
+      assert.equal(redirectTarget.hash, expectedTarget.hash);
+    } else if (testCase.flow === "sign-in") {
       const redirectUrl = new URL(page.url()).searchParams.get("redirect_url");
       assert.ok(redirectUrl, "Clerk should retain the sign-in redirect context.");
       const redirectTarget = new URL(redirectUrl);

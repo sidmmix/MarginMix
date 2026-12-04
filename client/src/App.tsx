@@ -22,6 +22,14 @@ import { Loader2 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { pageVariants } from "@/components/motion-variants";
 import { RouteMetadata } from "@/components/route-metadata";
+import {
+  getSafeReturnTo,
+  getSignInRoute,
+  getSignInUrl,
+  getSignUpUrl,
+  SIGN_IN_PATH,
+  SIGN_UP_PATH,
+} from "@/lib/auth-routes";
 
 const Home = lazy(() => import("@/pages/home"));
 const Dashboard = lazy(() => import("@/pages/dashboard"));
@@ -104,7 +112,13 @@ const clerkAppearance = {
 function ProtectedRoute({ component: Component }: { component: React.ComponentType }) {
   const { isAuthenticated, isLoading } = useAuth();
   if (isLoading) return <PageLoader />;
-  if (!isAuthenticated) return <Redirect to="/sign-in" />;
+  if (!isAuthenticated) {
+    const returnTo = getSafeReturnTo(
+      window.location.href,
+      window.location.origin,
+    );
+    return <Redirect to={getSignInRoute(returnTo)} />;
+  }
   return <Component />;
 }
 
@@ -137,6 +151,11 @@ function ScrollToTop() {
 }
 
 function SignInPage() {
+  const returnTo = getSafeReturnTo(
+    new URLSearchParams(window.location.search).get("redirect_url") ?? "",
+    window.location.origin,
+  );
+
   return (
     <div className="min-h-[100dvh] bg-[#f5f3eb]">
       <Header />
@@ -153,7 +172,11 @@ function SignInPage() {
           <p className="text-xs text-[#94b0a5]">Decision support for agency and consulting leaders</p>
         </section>
         <div className="flex min-h-[600px] items-center justify-center bg-[#f5f3eb] p-5 sm:p-10">
-          <SignIn routing="path" path={`${basePath}/sign-in`} signUpUrl={`${basePath}/sign-up`} />
+          <SignIn
+            routing="path"
+            path={SIGN_IN_PATH}
+            signUpUrl={getSignUpUrl(returnTo)}
+          />
         </div>
       </div>
       </main>
@@ -163,6 +186,11 @@ function SignInPage() {
 }
 
 function SignUpPage() {
+  const returnTo = getSafeReturnTo(
+    new URLSearchParams(window.location.search).get("redirect_url") ?? "",
+    window.location.origin,
+  );
+
   return (
     <div className="min-h-[100dvh] bg-[#f5f3eb]">
       <Header />
@@ -179,7 +207,11 @@ function SignUpPage() {
           <p className="text-xs text-[#94b0a5]">Decision support for agency and consulting leaders</p>
         </section>
         <div className="flex min-h-[600px] items-center justify-center bg-[#f5f3eb] p-5 sm:p-10">
-          <SignUp routing="path" path={`${basePath}/sign-up`} signInUrl={`${basePath}/sign-in`} />
+          <SignUp
+            routing="path"
+            path={SIGN_UP_PATH}
+            signInUrl={getSignInUrl(returnTo)}
+          />
         </div>
       </div>
       </main>
@@ -235,7 +267,7 @@ function Router() {
             <Route path="/demo" component={Assessment} />
             <Route path="/founder" component={Founder} />
             <Route path="/why-choose" component={WhyChoose} />
-            <Route path="/auth"><Redirect to="/sign-in" /></Route>
+            <Route path="/auth"><Redirect to={getSignInRoute()} /></Route>
             <Route path="/sign-in/*?" component={SignInPage} />
             <Route path="/sign-up/*?" component={SignUpPage} />
             
@@ -260,8 +292,8 @@ function ClerkProviderWithRoutes() {
       publishableKey={clerkPubKey}
       proxyUrl={clerkProxyUrl}
       appearance={clerkAppearance}
-      signInUrl={`${basePath}/sign-in`}
-      signUpUrl={`${basePath}/sign-up`}
+      signInUrl={SIGN_IN_PATH}
+      signUpUrl={SIGN_UP_PATH}
       localization={{
         signIn: {
           start: {
