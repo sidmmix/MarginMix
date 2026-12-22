@@ -9,15 +9,16 @@ echo "=== MarginMix → Paxel readiness (Replit-only) ==="
 echo ""
 
 commits="$(git rev-list --count HEAD 2>/dev/null || echo 0)"
-cursor_jsonl="$(find "$HOME/.cursor/projects" -path '*/agent-transcripts/*/*.jsonl' ! -path '*/subagents/*' 2>/dev/null | wc -l | tr -d ' ')"
-claude_jsonl="$(find "$HOME/.claude" -name '*.jsonl' 2>/dev/null | wc -l | tr -d ' ')"
-codex_jsonl="$(find "$HOME/.codex" -name '*.jsonl' 2>/dev/null | wc -l | tr -d ' ')"
-replit_jsonl="$(find "$ROOT/.local/state/replit/agent/transcript" -name transcript.jsonl 2>/dev/null | wc -l | tr -d ' ')"
+cursor_jsonl="$({ find "$HOME/.cursor/projects" -path '*/agent-transcripts/*/*.jsonl' ! -path '*/subagents/*' 2>/dev/null || true; } | wc -l | tr -d ' ')"
+claude_jsonl="$({ find "$HOME/.claude" -name '*.jsonl' 2>/dev/null || true; } | wc -l | tr -d ' ')"
+codex_jsonl="$({ find "$HOME/.codex" -name '*.jsonl' 2>/dev/null || true; } | wc -l | tr -d ' ')"
+replit_jsonl="$({ find "$ROOT/.local/state/replit/agent/transcript" -name transcript.jsonl 2>/dev/null || true; } | wc -l | tr -d ' ')"
 replit_bytes=0
 if [ "$replit_jsonl" -gt 0 ]; then
-  replit_bytes="$(wc -c < "$(find "$ROOT/.local/state/replit/agent/transcript" -name transcript.jsonl | head -1)" | tr -d ' ')"
+  transcript="$(find "$ROOT/.local/state/replit/agent/transcript" -name transcript.jsonl 2>/dev/null | head -1)"
+  replit_bytes="$(wc -c < "$transcript" | tr -d ' ')"
 fi
-agent_bins="$(find "$ROOT/.local/state/replit/agent" -maxdepth 1 -name '.agent_state_*.bin' ! -name '.agent_state_main.bin' 2>/dev/null | wc -l | tr -d ' ')"
+agent_bins="$({ find "$ROOT/.local/state/replit/agent" -maxdepth 1 -name '.agent_state_*.bin' ! -name '.agent_state_main.bin' 2>/dev/null || true; } | wc -l | tr -d ' ')"
 
 echo "Git commits on HEAD:              $commits"
 echo "Cursor agent-transcripts (Paxel): $cursor_jsonl"

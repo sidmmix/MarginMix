@@ -14,3 +14,9 @@ For MarginMix, the requested reporting workflow is Replit-only, using authentic 
 **Why:** The user explicitly requested these three components.
 
 **How to apply:** Verify a real historical Replit Agent export source and a supported Paxel import format before implementing an adapter or claiming complete coverage. Never synthesize missing session history from commits or relabel another agent's sessions.
+
+Paxel's private GitHub transcript store needs authentication available to Git or the `gh` CLI on the machine that runs Paxel. A Replit GitHub integration API connection is not automatically available to shell commands or Paxel's Git transport.
+
+**Why:** Replit's GitHub connector proxies API requests, while Paxel's store probe and push use Git and the GitHub CLI on the remote box.
+
+**How to apply:** Check `gh auth status --hostname github.com` and Paxel's `status` output on the target box. If it has no GitHub.com login or Git credential for the private store, request an interactive supported login there; never extract or copy connector credentials into project files.
