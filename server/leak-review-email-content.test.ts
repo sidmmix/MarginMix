@@ -1,8 +1,16 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { buildLeakReviewEngagementRows, wrapLeakReviewEmailHtml } from "./leak-review-email-content";
-import { leakEstimateMethodologyCopy } from "../shared/leak-engine/methodology-copy";
+import {
+  buildLeakReviewEngagementRows,
+  buildLeakReviewEngagementText,
+  sanitizeLeakReviewPlainText,
+  wrapLeakReviewEmailHtml,
+} from "./leak-review-email-content";
+import {
+  leakEstimateMethodologyCopy,
+  leakEstimateSensitivityCopy,
+} from "../shared/leak-engine/methodology-copy";
 import { computeLeak, formatCurrency } from "../shared/leak-engine";
 
 test("review email summary includes calculator inputs and their assumptions", () => {
@@ -146,4 +154,65 @@ test("review email summary escapes user-controlled engagement labels", () => {
 
   assert.ok(html.includes("Fee for entered period:"));
   assert.doesNotMatch(html, /<script>/i);
+});
+
+test("plain text review summary includes the same inputs and estimate assumptions", () => {
+  const engagement = {
+    currency: "USD" as const,
+    fee: 100_000,
+    months: 3,
+    fte: 3,
+    staffcost: 80_000,
+    targetMarginPercent: 40,
+    exposureLow: 8_000,
+    exposureHigh: 12_000,
+    scopemove: "moderate" as const,
+    scopebilled: "unbilled" as const,
+    hourstracked: "partly" as const,
+  };
+  const text = buildLeakReviewEngagementText(engagement);
+  const html = buildLeakReviewEngagementRows(engagement);
+
+  for (const expected of [
+    `Fee for entered period: ${formatCurrency(engagement.fee, "USD", { decimals: 2 })}`,
+    "Period: 3 months",
+    "Team size: 3 FTE",
+    `Staff cost for entered period: ${formatCurrency(engagement.staffcost, "USD", { decimals: 2 })}`,
+    "Target margin: 40%",
+    "Delivery exposure contribution:",
+    "Scope exposure contribution (midpoint):",
+    `Indicative exposure range: ${formatCurrency(engagement.exposureLow, "USD", { decimals: 2 })} to ${formatCurrency(engagement.exposureHigh, "USD", { decimals: 2 })}`,
+    "Scope movement: Moderate creep",
+    "Scope billing status: Unbilled",
+    "Hours tracking: Partly tracked",
+    "Estimate assumptions",
+    leakEstimateMethodologyCopy.model,
+    leakEstimateMethodologyCopy.scope,
+    leakEstimateMethodologyCopy.combined,
+    leakEstimateSensitivityCopy(engagement.hourstracked),
+    leakEstimateMethodologyCopy.period,
+    leakEstimateMethodologyCopy.limits,
+  ]) {
+    assert.ok(text.includes(expected), `plain text summary must include ${expected}`);
+  }
+
+  assert.ok(html.includes("Delivery exposure contribution:"));
+  assert.ok(html.includes("Scope exposure contribution (midpoint):"));
+  assert.doesNotMatch(text, /<\/?[a-z][^>]*>/i);
+  assert.doesNotMatch(text, /&(?:amp|lt|gt|quot|#39);/);
+});
+
+test("plain text contact values stay readable without allowing injected lines", () => {
+  assert.equal(
+    sanitizeLeakReviewPlainText("  Ana <Studio> & Co\r\nsecond line\u0000 "),
+    "Ana <Studio> & Co second line",
+  );
+});
+
+test("both review emails send plain text and HTML versions of the shared details", () => {
+  const resendSource = readFileSync("server/resend.ts", "utf8");
+
+  assert.equal((resendSource.match(/buildLeakReviewEngagementText\(contact\.engagement\)/g) ?? []).length, 1);
+  assert.equal((resendSource.match(/text: `(?:Detailed engagement review request|Thank you, \$\{nameText\})/g) ?? []).length, 2);
+  assert.equal((resendSource.match(/\$\{engagementText\}/g) ?? []).length, 2);
 });

@@ -87,6 +87,55 @@ export function buildLeakReviewEngagementRows(
   `;
 }
 
+export function buildLeakReviewEngagementText(
+  engagement: LeakReviewEngagementSummary,
+): string {
+  const amount = (value: number) =>
+    formatCurrency(value, engagement.currency, { decimals: 2 });
+  const estimate = computeLeak({
+    currency: engagement.currency,
+    fee: engagement.fee,
+    months: engagement.months,
+    fte: engagement.fte,
+    staffcost: engagement.staffcost,
+    targetMarginPercent: engagement.targetMarginPercent,
+    scopemove: engagement.scopemove,
+    scopebilled: engagement.scopebilled,
+    hourstracked: engagement.hourstracked,
+  });
+  const hoursTrackedLabel = {
+    yes: "Tracked",
+    partly: "Partly tracked",
+    no: "Not tracked",
+  }[engagement.hourstracked];
+
+  return [
+    `Fee for entered period: ${amount(engagement.fee)}`,
+    `Period: ${engagement.months} months`,
+    `Team size: ${engagement.fte} FTE`,
+    `Staff cost for entered period: ${amount(engagement.staffcost)}`,
+    `Target margin: ${engagement.targetMarginPercent}%`,
+    `Delivery exposure contribution: ${amount(estimate.deliveryleak)}`,
+    `Scope exposure contribution (midpoint): ${amount(estimate.scopeleak)}`,
+    `Indicative exposure range: ${amount(engagement.exposureLow)} to ${amount(engagement.exposureHigh)}`,
+    `Scope movement: ${SCOPE_MOVE_LABELS[engagement.scopemove]}`,
+    `Scope billing status: ${SCOPE_BILLED_LABELS[engagement.scopebilled]}`,
+    `Hours tracking: ${hoursTrackedLabel}`,
+    "",
+    "Estimate assumptions",
+    leakEstimateMethodologyCopy.model,
+    leakEstimateMethodologyCopy.scope,
+    leakEstimateMethodologyCopy.combined,
+    leakEstimateSensitivityCopy(engagement.hourstracked),
+    leakEstimateMethodologyCopy.period,
+    leakEstimateMethodologyCopy.limits,
+  ].join("\n");
+}
+
+export function sanitizeLeakReviewPlainText(value: string): string {
+  return value.replace(/[\u0000-\u001f\u007f-\u009f]+/g, " ").trim();
+}
+
 export function wrapLeakReviewEmailHtml(content: string): string {
   return `<!doctype html>
     <html>

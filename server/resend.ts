@@ -5,7 +5,13 @@ import { buildAuditQuestionnaireEmail } from "./audit-email";
 import { buildReportGroups } from "../shared/report-groups";
 import { buildVerdictReport } from "../shared/verdict-provenance";
 import { formatCurrency, type LeakCurrency } from "../shared/leak-engine";
-import { buildLeakReviewEngagementRows, type LeakReviewEngagementSummary, wrapLeakReviewEmailHtml } from "./leak-review-email-content";
+import {
+  buildLeakReviewEngagementRows,
+  buildLeakReviewEngagementText,
+  sanitizeLeakReviewPlainText,
+  type LeakReviewEngagementSummary,
+  wrapLeakReviewEmailHtml,
+} from "./leak-review-email-content";
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 
@@ -784,12 +790,24 @@ export async function sendLeakReviewInterestEmails(contact: {
   const email = escapeHtml(contact.email);
   const companyName = escapeHtml(contact.companyName);
   const engagementRows = buildLeakReviewEngagementRows(contact.engagement);
+  const engagementText = buildLeakReviewEngagementText(contact.engagement);
+  const nameText = sanitizeLeakReviewPlainText(contact.name);
+  const emailText = sanitizeLeakReviewPlainText(contact.email);
+  const companyNameText = sanitizeLeakReviewPlainText(contact.companyName);
 
   const internalResult = await resend.emails.send({
     from: "MarginMix <sid@marginmix.ai>",
     to: ["sid@marginmix.ai"],
     replyTo: contact.email,
     subject: `Detailed engagement review request from ${contact.name}`,
+    text: `Detailed engagement review request
+
+Full name: ${nameText}
+Email: ${emailText}
+Company: ${companyNameText}
+
+Calculator engagement details
+${engagementText}`,
     html: wrapLeakReviewEmailHtml(`
       <h1>Detailed engagement review request</h1>
       <p><strong>Full name:</strong> ${name}</p>
@@ -805,6 +823,18 @@ export async function sendLeakReviewInterestEmails(contact: {
     from: "MarginMix <sid@marginmix.ai>",
     to: [contact.email],
     subject: "We received your detailed engagement review request",
+    text: `Thank you, ${nameText}
+
+We received your request for a detailed review. The details you submitted are included below for your records.
+
+Full name: ${nameText}
+Email: ${emailText}
+Company: ${companyNameText}
+
+Engagement details
+${engagementText}
+
+Sid at MarginMix will be in touch.`,
     html: wrapLeakReviewEmailHtml(`
       <h1>Thank you, ${name}</h1>
       <p>We received your request for a detailed review. The details you submitted are included below for your records.</p>
