@@ -145,10 +145,41 @@ async function verifyCalculator(browser: Awaited<ReturnType<typeof chromium.laun
   }
 }
 
+const OFFLINE_CLERK_REACT_ID = "\0offline-clerk-react";
+const OFFLINE_CLERK_INTERNAL_ID = "\0offline-clerk-internal";
+
+const offlineClerkPlugin = {
+  name: "offline-clerk-stub",
+  enforce: "pre" as const,
+  resolveId(source: string) {
+    if (source === "@clerk/react") return OFFLINE_CLERK_REACT_ID;
+    if (source === "@clerk/react/internal") return OFFLINE_CLERK_INTERNAL_ID;
+    return null;
+  },
+  load(id: string) {
+    if (id === OFFLINE_CLERK_REACT_ID) {
+      return `
+        export function ClerkProvider({ children }) { return children; }
+        export function Show({ when, children }) { return when === "signed-out" ? children : null; }
+        export function SignIn() { return null; }
+        export function SignUp() { return null; }
+        export function useAuth() { return { isLoaded: true, isSignedIn: false }; }
+        export function useUser() { return { isLoaded: true, isSignedIn: false, user: null }; }
+        export function useClerk() { return { signOut: async () => {} }; }
+      `;
+    }
+    if (id === OFFLINE_CLERK_INTERNAL_ID) {
+      return `export function publishableKeyFromHost() { return "pk_test_offline_calculator_test"; }`;
+    }
+    return null;
+  },
+};
+
 const app = express();
 const server = http.createServer(app);
 const vite = await createViteServer({
   ...viteConfig,
+  plugins: [offlineClerkPlugin, ...(viteConfig.plugins ?? [])],
   configFile: false,
   server: {
     middlewareMode: true,
