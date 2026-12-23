@@ -544,7 +544,7 @@ export async function sendAssessmentEmail(
 export async function sendFeedbackRequestEmail(
   fullName: string,
   email: string,
-  assessmentId: number
+  assessmentId: string | number
 ) {
   const feedbackToken = generateFeedbackToken({
     assessmentId,

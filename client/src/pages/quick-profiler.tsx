@@ -425,7 +425,7 @@ export default function QuickProfiler() {
     if (isMarginQuestion) {
       const parsed = Number(currentMargin);
       if (!currentMargin || !Number.isFinite(parsed) || parsed <= 0 || parsed > 100) {
-        toast({ title: "Please enter a valid margin % (between 0 and 100) to continue.", variant: "destructive" });
+        toast({ title: "Please enter a margin greater than 0 and up to 100 to continue.", variant: "destructive" });
         return;
       }
       scrollToQuestion(0);

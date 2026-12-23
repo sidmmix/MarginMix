@@ -114,7 +114,7 @@ test("stable retries return one receipt and changed payloads conflict", async ()
 test("reports storage failures rather than false success", async () => {
   const result = await invoke({ version: 1, submissionId: "test-intake-004", answers: completeAnswers() }, async () => { throw new Error("unavailable"); });
   assert.equal(result.status, 503);
-  assert.match(result.response.message, /could not save/i);
+  assert.match(result.response.error.message, /could not save/i);
 });
 
 test("generates an actual, deterministic PDF and the exact email for respondent and Sid", async () => {
@@ -139,7 +139,7 @@ test("email errors retain the saved intake and permit retry instead of reporting
   const body = { version: 1, submissionId: "test-intake-mail", answers: completeAnswers() };
   const failed = await invoke(body, stored, async () => { throw new Error("Provider unavailable"); });
   assert.equal(failed.status, 503);
-  assert.match(failed.response.message, /responses are saved/);
+  assert.match(failed.response.error.message, /responses are saved/);
   let delivered = 0;
   const successful = await invoke(body, stored, async (submission) => {
     assert.equal(submission.answers.name, "Test Person");

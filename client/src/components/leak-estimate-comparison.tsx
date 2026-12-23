@@ -9,6 +9,7 @@ import {
   SCOPE_BILLED_LABELS,
   formatCurrency,
   formatCurrencyBandHeadline,
+  formatFte,
   type LeakResult,
 } from "@shared/leak-engine";
 
@@ -21,10 +22,6 @@ const hoursTrackedLabels: Record<LeakResult["input"]["hourstracked"], string> = 
   partly: "Partly",
   no: "No",
 };
-
-function formatFte(value: number): string {
-  return Number.isInteger(value) ? String(value) : value.toFixed(1);
-}
 
 function EstimateCard({
   label,

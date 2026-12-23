@@ -26,6 +26,7 @@ import {
   formatPercent,
   formatCurrency,
   formatCurrencyBandHeadline,
+  formatFte,
   SCOPE_SHARE,
   SCOPE_BILLED_LABELS,
   SCOPE_MOVE_LABELS,
@@ -195,7 +196,7 @@ export default function FreeTierCalculatorOutputPage() {
   const currency = input.currency ?? DEFAULT_CURRENCY;
   const targetMarginPercent = input.targetMarginPercent ?? DEFAULT_TARGET_MARGIN_PERCENT;
   const warnings = validateLeakInput(input).warnings;
-  const fteDisplay = input.fte % 1 === 0 ? String(input.fte) : input.fte.toFixed(1);
+  const fteDisplay = formatFte(input.fte);
 
   const handleClearEstimates = () => {
     try {

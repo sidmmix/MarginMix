@@ -41,7 +41,7 @@ export function Footer({ notice }: FooterProps) {
         </div>
       </div>
       <div className="border-t border-white/10 px-4 py-4 sm:px-8">
-        <p className="mx-auto max-w-7xl text-xs text-[#91aaa1]"><BrandName className="mm-brand-pad" />-Headroom. All rights reserved.</p>
+        <p className="mx-auto max-w-7xl text-xs text-[#91aaa1]"><BrandName className="mm-brand-pad" />. All rights reserved.</p>
       </div>
     </footer>
   );

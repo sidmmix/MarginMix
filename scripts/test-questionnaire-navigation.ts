@@ -59,7 +59,7 @@ async function checkQuickProfiler(width: number, height: number) {
     await margin.waitFor();
     await assertFocused(page, 'input[type="number"]', "Profiler margin should receive focus");
     await page.getByRole("button", { name: "Continue", exact: true }).click();
-    await page.getByText("Please enter a valid margin % (between 0 and 100) to continue.", { exact: true }).waitFor();
+    await page.getByText("Please enter a margin greater than 0 and up to 100 to continue.", { exact: true }).waitFor();
 
     await margin.fill("22");
     await page.getByRole("heading", { name: "What decision are you evaluating with this assessment?" }).waitFor();

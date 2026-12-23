@@ -92,7 +92,7 @@ export default function Founder() {
           <div className="mx-auto max-w-7xl px-4 sm:px-8">
             <div className="mb-7 flex flex-wrap items-end justify-between gap-3">
               <div><p className="mm-eyebrow">People behind the perspective</p><h2 className="mt-2 text-3xl font-extrabold tracking-tight text-[#183b37]">{founderPageCopy.experienceTitle}</h2></div>
-              <span className="text-xs font-semibold text-[#70857d]"><BrandName /> · Headroom</span>
+              <span className="text-xs font-semibold text-[#70857d]"><BrandName /></span>
             </div>
             <div className="grid gap-5 lg:grid-cols-2">
               <article className="mm-panel overflow-hidden">

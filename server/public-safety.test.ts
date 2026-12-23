@@ -17,6 +17,15 @@ test("feedback links are signed, bound to identity, and expire", () => {
   assert.equal(verifyFeedbackToken(token, { secret: "different-secret", now: timestamp + 1000 }), null);
   assert.equal(verifyFeedbackToken(token + "tampered", { secret, now: timestamp + 1000 }), null);
   assert.equal(verifyFeedbackToken(token, { secret, now: timestamp + 31 * 24 * 60 * 60_000 }), null);
+
+  const uuidToken = generateFeedbackToken(
+    { assessmentId: "7c9e6679-7425-40de-944b-e07fc1f90ae7", name: "Example", email: "example@example.com", timestamp },
+    secret,
+  );
+  assert.deepEqual(
+    verifyFeedbackToken(uuidToken, { secret, now: timestamp + 1000 }),
+    { assessmentId: "7c9e6679-7425-40de-944b-e07fc1f90ae7", name: "Example", email: "example@example.com", timestamp },
+  );
 });
 
 test("public endpoint limits requests and returns a retry hint", () => {
@@ -38,5 +47,6 @@ test("public endpoint limits requests and returns a retry hint", () => {
   assert.equal(allowed, 2);
   assert.equal(status, 429);
   assert.ok(Number(headers["retry-after"]) > 0);
-  assert.equal(body.success, false);
+  assert.equal(body.error.code, "RATE_LIMITED");
+  assert.equal(typeof body.error.message, "string");
 });

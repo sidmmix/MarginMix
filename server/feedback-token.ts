@@ -1,7 +1,9 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
+export type FeedbackAssessmentId = string | number;
+
 export interface FeedbackTokenPayload {
-  assessmentId: number;
+  assessmentId: FeedbackAssessmentId;
   name: string;
   email: string;
   timestamp: number;
@@ -27,6 +29,13 @@ function sign(encodedPayload: string, secret: string): string {
   return createHmac('sha256', secret).update(encodedPayload).digest('base64url');
 }
 
+function isValidAssessmentId(value: unknown): value is FeedbackAssessmentId {
+  if (typeof value === 'number') {
+    return Number.isSafeInteger(value) && value >= 0;
+  }
+  return typeof value === 'string' && value.trim().length > 0 && value.length <= 100;
+}
+
 export function generateFeedbackToken(
   input: Omit<FeedbackTokenPayload, 'timestamp'> & { timestamp?: number },
   secret?: string
@@ -37,8 +46,8 @@ export function generateFeedbackToken(
     email: input.email,
     timestamp: input.timestamp ?? Date.now(),
   };
-  if (!Number.isSafeInteger(payload.assessmentId) || payload.assessmentId < 0) {
-    throw new Error('Feedback token assessmentId must be a non-negative safe integer');
+  if (!isValidAssessmentId(payload.assessmentId)) {
+    throw new Error('Feedback token assessmentId must be a non-negative integer or a non-empty identifier');
   }
   if (!Number.isFinite(payload.timestamp) || payload.timestamp < 0) {
     throw new Error('Feedback token timestamp must be a non-negative number');
@@ -66,8 +75,7 @@ export function verifyFeedbackToken(
     if (
       !payload ||
       typeof payload !== 'object' ||
-      !Number.isSafeInteger((payload as FeedbackTokenPayload).assessmentId) ||
-      (payload as FeedbackTokenPayload).assessmentId < 0 ||
+      !isValidAssessmentId((payload as FeedbackTokenPayload).assessmentId) ||
       typeof (payload as FeedbackTokenPayload).name !== 'string' ||
       typeof (payload as FeedbackTokenPayload).email !== 'string' ||
       !Number.isFinite((payload as FeedbackTokenPayload).timestamp) ||

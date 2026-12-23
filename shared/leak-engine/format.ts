@@ -50,3 +50,10 @@ export function formatPercent(value: number, decimals = 1): string {
 export function formatPercentRange(low: number, high: number, decimals = 0): string {
   return `${formatPercent(low, decimals)} to ${formatPercent(high, decimals)}`;
 }
+
+/** Preserve the entered FTE instead of rounding fractional allocations to one decimal. */
+export function formatFte(value: number): string {
+  if (!Number.isFinite(value)) return "";
+  if (Number.isInteger(value)) return String(value);
+  return String(Number(value.toFixed(4)));
+}

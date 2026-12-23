@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { analytics } from "@/lib/analytics";
 import { getApiErrorMessage } from "@/lib/api-error";
 import { buildReportGroups } from "@shared/report-groups";
+import { sanitizeAssessmentDraft } from "@shared/assessment-input";
 import { buildVerdictReport } from "@shared/verdict-provenance";
 import { downloadPdf, prepareAssessmentDownloads, releaseAssessmentDownloads, type AssessmentDownloads } from "@/lib/pdf-download";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
@@ -478,7 +479,7 @@ export default function Assessment() {
 
   const saveProgress = () => {
     try {
-      const values = form.getValues();
+      const values = sanitizeAssessmentDraft(form.getValues());
       const saveData = {
         data: values,
         timestamp: new Date().toISOString(),
@@ -557,13 +558,20 @@ export default function Assessment() {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
         const { data } = JSON.parse(saved);
-        const hasAnyData = Object.values(data).some(v => v && v !== "");
+        const sanitized = sanitizeAssessmentDraft(data ?? {});
+        const hasAnyData = Object.values(sanitized).some(v => v && v !== "");
         if (hasAnyData) {
-          form.reset(data);
+          form.reset({ ...getDefaultValues(), ...sanitized });
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({
+            data: sanitized,
+            timestamp: new Date().toISOString(),
+          }));
           toast({
             title: "Progress Restored",
             description: "Your previous answers have been loaded.",
           });
+        } else {
+          localStorage.removeItem(STORAGE_KEY);
         }
       }
     } catch (e) {
@@ -580,7 +588,7 @@ export default function Assessment() {
     if (hasAnyData) {
       try {
         const saveData = {
-          data: watchedValues,
+          data: sanitizeAssessmentDraft(watchedValues),
           timestamp: new Date().toISOString(),
         };
         localStorage.setItem(STORAGE_KEY, JSON.stringify(saveData));

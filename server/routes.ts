@@ -8,10 +8,8 @@ import { verifyFeedbackToken } from "./feedback-token";
 import { getAuth } from "@clerk/express";
 import OpenAI from "openai";
 import { storage } from "./storage";
-import { 
-  insertCampaignBriefSchema,
-  insertMarginAssessmentSchema
-} from "@shared/schema";
+import { insertCampaignBriefSchema } from "@shared/schema";
+import { assessmentApiSchema, parseAssessmentCurrentMargin } from "@shared/assessment-input";
 
 import { scrapeBrandDNA, type BrandBrief } from "./dna-scraper";
 import { assertSafePublicUrl, UnsafeUrlError } from "./url-safety";
@@ -369,37 +367,29 @@ export function registerRoutes(
   });
 
   // Margin Risk Assessment endpoint
-  const assessmentInputSchema = insertMarginAssessmentSchema.extend({
-    fullName: z.string().trim().min(1).max(255),
-    workEmail: z.string().trim().email().max(255),
-    roleTitle: z.string().trim().min(1).max(255),
-    organisationName: z.string().trim().min(1).max(255),
-    openSignal: z.string().max(4000).optional(),
-    deliveryConfidence: z.string().optional(),
-  });
   app.post("/api/assessments", publicRateLimit(6, 15 * 60_000, 120), async (req, res) => {
     try {
-      const validatedData = assessmentInputSchema.parse(req.body);
+      const currentMargin = parseAssessmentCurrentMargin(req.body?.currentMargin);
+      const validatedData = assessmentApiSchema.parse({
+        ...req.body,
+        currentMargin,
+      });
       const createAssessment = assessmentDependencies.createAssessment
         ?? storage.createMarginAssessment.bind(storage);
-      const assessment = await createAssessment({
-        ...validatedData,
-        deliveryConfidence: validatedData.deliveryConfidence ?? "",
-      });
-      
-      // Execute the deterministic decision engine
+
+      // Score first so unsupported answers never persist as completed assessments.
       const decisionObject = executeDecisionEngine({
         fullName: validatedData.fullName,
         workEmail: validatedData.workEmail,
         roleTitle: validatedData.roleTitle,
         organisationName: validatedData.organisationName,
         organisationSize: validatedData.organisationSize,
-        industry: validatedData.industry || "marketing-advertising",
-        decisionType: validatedData.decisionEvaluating || "exploratory",
-        specifyContext: validatedData.specifyContext || "",
+        industry: validatedData.industry,
+        decisionType: validatedData.decisionEvaluating,
+        specifyContext: validatedData.specifyContext,
         engagementType: validatedData.engagementType,
-        deliveryModel: validatedData.deliveryModel ?? undefined,
-        engagementClassification: validatedData.engagementClassification || "new",
+        deliveryModel: validatedData.deliveryModel || undefined,
+        engagementClassification: validatedData.engagementClassification,
         clientVolatility: validatedData.clientVolatility,
         stakeholderComplexity: validatedData.stakeholderComplexity,
         seniorLeadershipInvolvement: validatedData.seniorLeadershipInvolvement,
@@ -408,19 +398,23 @@ export function registerRoutes(
         iterationIntensity: validatedData.iterationIntensity,
         scopeChangeLikelihood: validatedData.scopeChangeLikelihood,
         crossFunctionalCoordination: validatedData.crossFunctionalCoordination,
-        aiEffortShift: validatedData.aiEffortShift || "no_clear_substitution",
-        marginalValueSaturation: validatedData.marginalValueSaturation || "significant",
-        seniorOversightLoad: validatedData.seniorOversightLoad || "about_same",
-        coordinationDecisionDrag: validatedData.coordinationDecisionDrag || "moderate",
-        deliveryConfidence: validatedData.deliveryConfidence || "",
-        aiHumanHoursReplaced: validatedData.aiHumanHoursReplaced || "na",
-        aiCommercialImpactMeasured: validatedData.aiCommercialImpactMeasured || "na",
-        aiAgenticFramework: validatedData.aiAgenticFramework || "na",
+        aiEffortShift: validatedData.aiEffortShift,
+        marginalValueSaturation: validatedData.marginalValueSaturation,
+        seniorOversightLoad: validatedData.seniorOversightLoad,
+        coordinationDecisionDrag: validatedData.coordinationDecisionDrag,
+        deliveryConfidence: validatedData.deliveryConfidence,
+        aiHumanHoursReplaced: validatedData.aiHumanHoursReplaced,
+        aiCommercialImpactMeasured: validatedData.aiCommercialImpactMeasured,
+        aiAgenticFramework: validatedData.aiAgenticFramework,
         openSignal: validatedData.openSignal ?? undefined,
-        currentMargin: (() => {
-          const raw = parseFloat(req.body.currentMargin);
-          return isFinite(raw) ? raw : undefined;
-        })()
+        currentMargin: validatedData.currentMargin,
+      });
+
+      const { currentMargin: _currentMargin, ...assessmentRecord } = validatedData;
+      const assessment = await createAssessment({
+        ...assessmentRecord,
+        deliveryModel: assessmentRecord.deliveryModel || null,
+        deliveryConfidence: assessmentRecord.deliveryConfidence,
       });
       
       console.log(`Decision Engine executed for ${validatedData.organisationName}:`, {
@@ -486,6 +480,9 @@ export function registerRoutes(
       console.error("Assessment submission error:", error);
       if (error.name === "ZodError") {
         return sendApiError(res, 400, "VALIDATION_ERROR", "Validation error", error.issues);
+      }
+      if (error instanceof Error && error.message.startsWith("Current margin")) {
+        return sendApiError(res, 400, "VALIDATION_ERROR", error.message);
       }
       sendApiError(res, 500, "INTERNAL_SERVER_ERROR", "Failed to submit assessment");
     }

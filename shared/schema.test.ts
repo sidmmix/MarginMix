@@ -6,6 +6,7 @@ import {
   insertCpmBenchmarkSchema,
   insertMarginAssessmentSchema,
 } from "./schema";
+import { assessmentApiSchema } from "./assessment-input";
 
 test("assessment input keeps its required fields and validation", () => {
   const valid = {
@@ -17,7 +18,7 @@ test("assessment input keeps its required fields and validation", () => {
     engagementType: "retainer",
     clientVolatility: "low",
     stakeholderComplexity: "low",
-    seniorLeadershipInvolvement: "low",
+    seniorLeadershipInvolvement: "minimal",
     midLevelOversight: "low",
     executionThinkingMix: "balanced",
     iterationIntensity: "low",
@@ -26,6 +27,8 @@ test("assessment input keeps its required fields and validation", () => {
   };
 
   assert.equal(insertMarginAssessmentSchema.safeParse(valid).success, true);
+  assert.equal(assessmentApiSchema.safeParse(valid).success, true);
+  assert.equal(assessmentApiSchema.safeParse({ ...valid, seniorLeadershipInvolvement: "low" }).success, false);
   assert.equal(insertMarginAssessmentSchema.safeParse({ ...valid, fullName: undefined }).success, false);
 });
 

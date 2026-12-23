@@ -11,6 +11,7 @@ export {
   formatCurrencyBandHeadline,
   formatPercent,
   formatPercentRange,
+  formatFte,
 } from "./format";
 
 export const LEAK_RESULT_STORAGE_KEY = "marginmix_free_tier_leak_result";
